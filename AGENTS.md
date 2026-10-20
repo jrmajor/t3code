@@ -4,6 +4,12 @@ T3 Code is a minimal GUI for coding agents. A Node WebSocket server wraps provid
 
 You can think of T3 Code as an open source "bring-your-own-subscription" alternative to apps like Claude Desktop, Codex App, Cursor Glass and Conductor.
 
+## This checkout is a personal fork
+
+The `fork` branch carries a few personal patches on top of an upstream release (`upstream` is pingdotgg/t3code). It is built on the Mac mini (Oak) into the desktop app the fork owner uses daily there and on a MacBook Air (Elm), while the official App Store iOS app connects to it. Move it to a newer release with the `update-fork` skill.
+
+Keep patches small and few so they rebase cleanly. Client UI, desktop behavior, settings defaults, and server logic behind existing contracts are safe. Do not change anything the iOS app must understand or that upstream data must stay compatible with: wire schemas in `packages/contracts`, `ORCHESTRATION_PROTOCOL_VERSION`, database migrations, or persisted formats. Leave version, branding, and update-feed logic alone, and do not patch `apps/mobile`.
+
 ## What makes T3 Code special?
 
 We have over 500,000 users who love T3 Code. It's important we maintain the things they love as we continue to iterate on the product. Here's a brief list of the things we can never compromise on.
