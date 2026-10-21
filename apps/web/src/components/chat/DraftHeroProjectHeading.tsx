@@ -8,9 +8,11 @@ const PROJECT_SLOT = "\uE000";
 export function DraftHeroProjectHeading({
   children,
   projectName,
+  hasProjectIcon = false,
 }: {
   children: ReactNode;
   projectName: string;
+  hasProjectIcon?: boolean;
 }) {
   const gt = useGT();
   // One sentence for translators; the layout places the project picker at the placeholder.
@@ -51,9 +53,12 @@ export function DraftHeroProjectHeading({
           className="flex w-max items-baseline gap-2 whitespace-nowrap font-normal text-3xl tracking-tight"
         >
           <span>{buildIn}</span>
-          <span>
-            <span className="font-medium">{projectName}</span>
-            {buildInSuffix}
+          <span className="inline-flex items-center gap-1.5">
+            {hasProjectIcon ? <span className="size-[0.8em] shrink-0" /> : null}
+            <span>
+              <span className="font-medium">{projectName}</span>
+              {buildInSuffix}
+            </span>
           </span>
         </span>
       </span>

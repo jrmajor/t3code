@@ -13,7 +13,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { T, useGT, Var } from "gt-react";
 import { FolderPlusIcon, ListTreeIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { openCommandPalette } from "~/commandPaletteBus";
 import { shortcutLabelForCommand } from "~/keybindings";
@@ -186,6 +186,15 @@ export function DraftHeroHeadline({
     return true;
   };
 
+  // Sized in em so it tracks the heading whether the name sits inline or wraps below it.
+  const activeProjectIcon =
+    activeProjectGroup && !isScratchDraft ? (
+      <ProjectFavicon
+        project={activeProjectGroup}
+        fallbackProjects={groupIconFallbacks(activeProjectGroup.memberProjects, activeProjectGroup)}
+        className="size-[0.8em] shrink-0"
+      />
+    ) : null;
   const projectSelector = shouldShowProjectMenu ? (
     <DraftHeroProjectPicker
       pickableGroups={pickableGroups}
@@ -200,6 +209,7 @@ export function DraftHeroHeadline({
       scratchWorkspaceRootFor={scratchWorkspaceRootFor}
       onSelectProject={selectProject}
       onOpenAddProject={openAddProject}
+      projectIcon={activeProjectIcon}
     />
   ) : (
     <button
@@ -251,7 +261,10 @@ export function DraftHeroHeadline({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {hasResolvedProject && !isScratchDraft ? (
-        <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
+        <DraftHeroProjectHeading
+          projectName={resolvedProjectTitle ?? gt`Choose a project`}
+          hasProjectIcon={shouldShowProjectMenu && activeProjectIcon !== null}
+        >
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
@@ -295,6 +308,7 @@ function DraftHeroProjectPicker({
   scratchWorkspaceRootFor,
   onSelectProject,
   onOpenAddProject,
+  projectIcon,
 }: {
   readonly pickableGroups: readonly SidebarProjectSnapshot[];
   readonly activeProjectRef: ScopedProjectRef | null;
@@ -308,6 +322,7 @@ function DraftHeroProjectPicker({
   readonly scratchWorkspaceRootFor: (environmentId: EnvironmentId) => string | null;
   readonly onSelectProject: (project: SidebarProjectPickerEntry["targetProject"]) => void;
   readonly onOpenAddProject: () => void;
+  readonly projectIcon: ReactNode;
 }) {
   const gt = useGT();
   const triggerLabel = isScratchDraft
@@ -432,6 +447,7 @@ function DraftHeroProjectPicker({
             />
           }
         >
+          {projectIcon}
           <DraftProjectName value={triggerLabel} singleLine />
         </TooltipTrigger>
         {resolvedProjectTitle && !isScratchDraft ? (
