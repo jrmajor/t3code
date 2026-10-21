@@ -1301,7 +1301,7 @@ export function ChatSettingsPanel() {
       <SettingsSection id="composer" title={gt`Composer`}>
         <SettingsRow
           {...setting("composer-rich-text")}
-          description={gt`Show formatted Markdown as you type.`}
+          description={gt`Show formatted Markdown as you type. When off, Markdown stays visible as highlighted source text.`}
           resetAction={
             settings.composerRichTextEnabled !==
             DEFAULT_UNIFIED_SETTINGS.composerRichTextEnabled ? (

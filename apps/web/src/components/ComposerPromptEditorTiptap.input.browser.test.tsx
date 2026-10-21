@@ -648,6 +648,25 @@ describe("Markdown markers around styled text", () => {
   });
 });
 
+it("keeps Markdown source visible and editable in plain mode", async () => {
+  await using screen = await mountEditor("run `ls` **now**", false);
+  const { editor } = screen;
+  expect(editor.view.dom.textContent).toBe("run `ls` **now**");
+  const codeText = () =>
+    Array.from(
+      editor.view.dom.querySelectorAll(".composer-source-code"),
+      (node) => node.textContent,
+    ).join("");
+  expect(codeText()).toBe("`ls`");
+  await userEvent.click(editor.view.dom);
+  await act(async () => {
+    editor.commands.setTextSelection("run `ls`".length + 1);
+  });
+  await userEvent.keyboard("{Backspace}");
+  expect(serializeEditorDoc(editor.state.doc).value).toBe("run `ls **now**");
+  expect(codeText()).toBe("");
+});
+
 const file = {
   type: "file",
   id: "file-1",

@@ -2791,6 +2791,42 @@ code {
   display: inline-block;
 }
 
+/* Plain composer: Markdown stays editable source text. Decorations only
+   style it; no character is hidden or replaced. */
+.composer-source-bold {
+  font-weight: 600;
+}
+
+.composer-source-italic {
+  font-style: italic;
+}
+
+.composer-source-strike {
+  text-decoration: line-through;
+}
+
+.composer-source-code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  background: color-mix(in oklab, var(--muted-foreground) 12%, transparent);
+}
+
+.composer-tiptap .composer-source-heading {
+  font-weight: 600;
+}
+
+.composer-tiptap .composer-source-quote {
+  color: var(--muted-foreground);
+}
+
+.composer-tiptap p.composer-source-code {
+  padding-inline: 0.25em;
+}
+
+.composer-source-marker {
+  color: var(--muted-foreground);
+}
+
 /* Selected chips (node selection from arrowing into or clicking a chip). */
 .composer-tiptap .ProseMirror-selectednode {
   outline: 2px solid var(--contrast-ring);

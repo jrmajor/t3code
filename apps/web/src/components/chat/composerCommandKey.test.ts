@@ -126,11 +126,11 @@ describe.each([false, true])("prompt suggestion keys (rich text: %s)", (richText
 
 describe.each([false, true])("composer list keys (rich text: %s)", (richText) => {
   it.each([{ prompt: "1. item", key: "Enter", shift: true }])(
-    "edits lists only in rich text for $key on $prompt",
+    "edits lists for $key on $prompt",
     ({ prompt, key, shift }) => {
       const { onKey, applyPromptReplacement, submitComposer } = setup(prompt, richText);
       onKey(key, keyEvent(key, shift));
-      expect(applyPromptReplacement).toHaveBeenCalledTimes(richText ? 1 : 0);
+      expect(applyPromptReplacement).toHaveBeenCalledTimes(1);
       expect(submitComposer).not.toHaveBeenCalled();
     },
   );

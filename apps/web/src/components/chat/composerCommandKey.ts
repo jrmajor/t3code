@@ -99,7 +99,6 @@ export function composerCommandKeyHandler(input: {
     keybindings,
     getShortcutContext,
     sendShortcut,
-    composerRichTextEnabled,
     routeKind,
     phase,
     canSteer,
@@ -218,7 +217,7 @@ export function composerCommandKeyHandler(input: {
     event: KeyboardEvent,
     listEdit: (value: string, start: number, end: number) => ComposerListEdit | null,
   ): boolean => {
-    if (!composerRichTextEnabled || isLiteralPendingAnswer || event.isComposing) return false;
+    if (isLiteralPendingAnswer || event.isComposing) return false;
     const selection = composerEditorRef.current?.readSelectionRange();
     const snapshot = readComposerSnapshot();
     if (!selection || snapshot.value !== promptRef.current) {

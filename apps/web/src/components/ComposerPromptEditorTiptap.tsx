@@ -180,6 +180,7 @@ import {
   type AssistantCitationOccurrence,
 } from "./chat/assistantCitationCommentDismissal";
 import { composerCodeBlockHighlight } from "./composerCodeBlockHighlight";
+import { ComposerSourceHighlightExtension } from "./composerSourceHighlight";
 import {
   importPastedComposerText,
   type PastedComposerClipboard,
@@ -1352,6 +1353,8 @@ function createComposerExtensions(richText: boolean) {
 
 const RICH_TEXT_EXTENSIONS = createComposerExtensions(true);
 const PLAIN_TEXT_EXTENSIONS = createComposerExtensions(false);
+// A literal answer is not Markdown, so only the plain prompt shows its syntax.
+const SOURCE_TEXT_EXTENSIONS = [...PLAIN_TEXT_EXTENSIONS, ComposerSourceHighlightExtension];
 
 function ComposerPromptEditorTiptapInner(
   props: ComposerPromptEditorProps & {
@@ -1710,7 +1713,11 @@ function ComposerPromptEditorTiptapInner(
 
   const editor = useEditor(
     {
-      extensions: richText ? RICH_TEXT_EXTENSIONS : PLAIN_TEXT_EXTENSIONS,
+      extensions: richText
+        ? RICH_TEXT_EXTENSIONS
+        : literalText
+          ? PLAIN_TEXT_EXTENSIONS
+          : SOURCE_TEXT_EXTENSIONS,
       editable: !disabled,
       // The composer parses pasted and dropped text itself; paste rules would restyle literal `*`.
       enablePasteRules: false,
@@ -2023,7 +2030,7 @@ function ComposerPromptEditorTiptapInner(
           return handled;
         },
         handleTextInput: (view, from, to, text) => {
-          if (!richText || view.composing || text.length !== 1) return false;
+          if (literalText || view.composing || text.length !== 1) return false;
           const closer = SURROUND_CLOSE[text];
           const { selection } = view.state;
           // Compose preedit updates replace a range even without a user selection.
