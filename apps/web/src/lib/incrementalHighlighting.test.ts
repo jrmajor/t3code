@@ -20,7 +20,7 @@ const samples = {
 
 const highlighterOptions = {
   langs: Object.keys(samples) as Array<keyof typeof samples>,
-  themes: ["pierre-dark", "pierre-light"],
+  themes: ["github-dark", "github-light"],
 };
 
 describe.each(["shiki-wasm", "highlights"] as const)(
@@ -35,7 +35,7 @@ describe.each(["shiki-wasm", "highlights"] as const)(
           ...highlighterOptions,
           preferredHighlighter: engine,
         });
-        for (const theme of ["pierre-dark", "pierre-light"] as const) {
+        for (const theme of ["github-dark", "github-light"] as const) {
           const highlight = createIncrementalHighlightedDocument(highlighter, language, theme);
           for (let end = 0; end <= code.length; end++) {
             const text = code.slice(0, end);
@@ -81,7 +81,7 @@ describe.each(["shiki-wasm", "highlights"] as const)(
       const highlight = createIncrementalHighlightedDocument(
         highlighter,
         "typescript",
-        "pierre-dark",
+        "github-dark",
       );
       const inputs = [
         "/* open\ncomment\n",
@@ -94,7 +94,7 @@ describe.each(["shiki-wasm", "highlights"] as const)(
       ];
       for (const text of inputs) {
         expect(toHtml(highlight(text))).toBe(
-          highlighter.codeToHtml(text, { lang: "typescript", theme: "pierre-dark" }),
+          highlighter.codeToHtml(text, { lang: "typescript", theme: "github-dark" }),
         );
       }
       highlight.dispose();
@@ -107,7 +107,7 @@ describe.each(["shiki-wasm", "highlights"] as const)(
         preferredHighlighter: engine,
       });
       expect(() =>
-        createIncrementalHighlightedDocument(highlighter, "cobol", "pierre-dark").dispose(),
+        createIncrementalHighlightedDocument(highlighter, "cobol", "github-dark").dispose(),
       ).not.toThrow();
     });
   },
