@@ -2643,6 +2643,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       "fetch",
       mode,
       "--no-tags",
+      // `--no-tags` alone still lets `fetch.pruneTags` delete local tags missing on the remote
+      "--no-prune-tags",
       // FETCH_HEAD is written without a lock; overlapping a user's `git pull` makes that pull fail.
       "--no-write-fetch-head",
       "--",
@@ -6341,7 +6343,9 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       appendTruncationMarker: true,
       allowNonZeroExit: true,
     };
-    let args = ["pull", "--ff-only"];
+    // `git pull` rejects `--no-prune-tags`, and `fetch.pruneTags` would delete local-only tags
+    const pullArgs = ["-c", "fetch.pruneTags=false", "pull", "--ff-only"];
+    let args = pullArgs;
     let result = yield* executeGitWithStableDiagnostics(
       "GitVcsDriver.pullCurrentBranch.pull",
       cwd,
@@ -6377,7 +6381,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         currentBranch === refName &&
         currentSha === beforeSha
       ) {
-        args = ["pull", "--ff-only", "--", remote, mergeRef];
+        args = [...pullArgs, "--", remote, mergeRef];
         fetchedUpstreamOnly = true;
         result = yield* executeGitWithStableDiagnostics(
           "GitVcsDriver.pullCurrentBranch.pull",
@@ -10485,7 +10489,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     });
 
   const fetchRemote = Effect.fn("fetchRemote")(function* (input: GitVcsDriver.GitFetchRemoteInput) {
-    const args = ["fetch", "--quiet", "--", input.remoteName];
+    const args = ["fetch", "--quiet", "--no-prune-tags", "--", input.remoteName];
     const options = {
       env: yield* upstreamRefreshEnvironment,
       fallbackErrorDetail: `git fetch ${input.remoteName} failed`,

@@ -1956,7 +1956,14 @@ const make = Effect.gen(function* () {
         for (const name of candidates) {
           yield* git(
             repoRoot,
-            [...NO_HOOKS_ARGS, "fetch", "--quiet", "--no-recurse-submodules", name],
+            [
+              ...NO_HOOKS_ARGS,
+              "fetch",
+              "--quiet",
+              "--no-prune-tags",
+              "--no-recurse-submodules",
+              name,
+            ],
             { allowNonZeroExit: true, env: noHooksEnv },
           ).pipe(
             // A remote that stops answering should not keep the others from being tried.

@@ -1607,7 +1607,7 @@ describe("pullCurrentBranch", () => {
         const spawner = ChildProcessSpawner.make((command) =>
           Effect.gen(function* () {
             const handle = yield* delegate.spawn(command);
-            if (!ChildProcess.isStandardCommand(command) || command.args[0] !== subcommand) {
+            if (!ChildProcess.isStandardCommand(command) || !command.args.includes(subcommand)) {
               return handle;
             }
             yield* Deferred.succeed(checkoutStarted, undefined);
@@ -2070,7 +2070,7 @@ it.effect.each([
         if (!ChildProcess.isStandardCommand(command))
           return yield* Effect.die("expected Git command");
         if (command.args[0] !== "fetch") return makeNonRepositoryHandle();
-        assert.deepEqual(command.args, ["fetch", "--quiet", "--", "origin"]);
+        assert.deepEqual(command.args, ["fetch", "--quiet", "--no-prune-tags", "--", "origin"]);
         assert.equal(command.options.env?.LANGUAGE, "C");
         assert.equal(command.options.env?.GIT_TERMINAL_PROMPT, "0");
         yield* Ref.update(attempts, (count) => count + 1);
@@ -7271,6 +7271,30 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           }),
         );
       },
+    );
+
+    it.effect("keeps local tags but prunes stale branches in background fetches and pulls", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const remote = yield* makeTmpDir("git-vcs-driver-remote-");
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        yield* git(remote, ["init", "--bare"]);
+        yield* git(cwd, ["remote", "add", "origin", remote]);
+        yield* git(cwd, ["push", "-u", "origin", initialBranch]);
+        yield* git(cwd, ["config", "fetch.prune", "true"]);
+        yield* git(cwd, ["config", "fetch.pruneTags", "true"]);
+        yield* git(cwd, ["update-ref", "refs/tags/local-only", "HEAD"]);
+        yield* git(cwd, ["update-ref", "refs/remotes/origin/deleted", "HEAD"]);
+
+        yield* (yield* GitVcsDriver.GitVcsDriver).statusDetailsRemote(cwd);
+
+        assert.equal(yield* git(cwd, ["tag", "--list", "local-only"]), "local-only");
+        assert.equal(yield* git(cwd, ["branch", "--remotes", "--list", "origin/deleted"]), "");
+
+        yield* (yield* GitVcsDriver.GitVcsDriver).pullCurrentBranch(cwd);
+
+        assert.equal(yield* git(cwd, ["tag", "--list", "local-only"]), "local-only");
+      }),
     );
 
     it.effect.each([false, true])(
