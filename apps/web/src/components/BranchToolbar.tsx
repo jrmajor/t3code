@@ -67,6 +67,7 @@ import { openAddProjectToMachine } from "./AddProjectToMachineDialog";
 import { type AddProjectTarget, useAddProjectTargets } from "../hooks/useAddProjectTargets";
 import { BranchToolbarEnvModeSelector } from "./BranchToolbarEnvModeSelector";
 import { PreviousWorktreeItemContent } from "./PreviousWorktreeItemContent";
+import { ThreadLinkedPullRequestControl } from "./ThreadLinkedPullRequestControl";
 import { WorktreeRepositoriesControl } from "./WorktreeRepositoriesControl";
 import { useWorktreeBaseBranch } from "../worktreeRepositoryChoiceStore";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
@@ -971,7 +972,9 @@ export const BranchToolbar = memo(function BranchToolbar({
           offersBaseBranch={!showBranchControls}
         />
       ) : null}
-      {!showGitControls ? null : !showBranchControls ? (
+      {!showGitControls ? (
+        <ThreadLinkedPullRequestControl environmentId={environmentId} threadId={threadId} />
+      ) : !showBranchControls ? (
         startsNewWorktree ? (
           <span
             className="min-w-0 flex-initial truncate px-1.75 @xl/composer-surface:ml-auto"
@@ -983,7 +986,9 @@ export const BranchToolbar = memo(function BranchToolbar({
                   msg`Repositories start from ${{ branch: plainProjectBaseBranch }} where they have it`,
                 )}
           </span>
-        ) : null
+        ) : (
+          <ThreadLinkedPullRequestControl environmentId={environmentId} threadId={threadId} />
+        )
       ) : (
         <BranchToolbarBranchSelector
           forceNewWorktree={forceNewWorktree}
