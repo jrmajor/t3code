@@ -807,14 +807,34 @@ export function PullRequestDetailPanel({
     supportsThreadPullRequests &&
     detail?.capabilities.stacks === true &&
     detail.capabilities.stackActions === true;
+  // a stack merge that covers only this layer uses the regular merge controls
+  const mergesSingleStackLayer =
+    nativeStack?.layers
+      .slice(0, nativeStack.layers.findIndex((layer) => layer.number === reference.number) + 1)
+      .filter((layer) => layer.state !== "merged").length === 1;
   const canMergeSinglePullRequest = allowsSinglePullRequestMerge({
     supportsStackActions,
-    hasStack: nativeStack !== null,
+    hasStack: nativeStack !== null && !mergesSingleStackLayer,
     stackPending: !nativeStackQuery.isFresh,
     stackError: nativeStackQuery.error,
   });
-  const stackOwnsMerge = supportsStackActions && nativeStack !== null;
+  const stackOwnsMerge = supportsStackActions && nativeStack !== null && !mergesSingleStackLayer;
   const stackAutoMerge = supportsStackActions && detail?.capabilities.stackAutoMerge === true;
+  const singleStackLayerHead =
+    supportsStackActions && mergesSingleStackLayer
+      ? nativeStack?.layers.find((layer) => layer.number === reference.number)?.headSha
+      : undefined;
+  // github refuses to merge a stacked pull request outside its stack api
+  const singleStackLayerAction = (action: PullRequestAction) =>
+    nativeStack &&
+    singleStackLayerHead &&
+    (action === "merge" ||
+      (stackAutoMerge && (action === "enable-auto-merge" || action === "disable-auto-merge")))
+      ? {
+          stackNumber: nativeStack.number,
+          expectedStackHeads: [{ number: reference.number, headSha: singleStackLayerHead }],
+        }
+      : {};
   const mergeBlockedReason = canMergeSinglePullRequest
     ? null
     : nativeStackQuery.error
@@ -1011,6 +1031,7 @@ export function PullRequestDetailPanel({
       input: {
         ...reference,
         action,
+        ...singleStackLayerAction(action),
         ...mergeHeadPin(action, shownHeadSha),
         ...(method ? { mergeMethod: method } : {}),
         ...(updateMethod ? { updateMethod } : {}),
@@ -1858,18 +1879,19 @@ export function PullRequestDetailPanel({
                   mergeMethod={selectedMergeMethod}
                   stale={!nativeStackQuery.isFresh}
                   canMerge={
-                    !queue && supportsStackActions && can("merge") && allowedMergeMethods.length > 0
+                    !queue && stackOwnsMerge && can("merge") && allowedMergeMethods.length > 0
                   }
                   canRebase={supportsStackActions && detail.viewerPermissions.stackRebase === true}
                   canAutoMerge={
                     !queue &&
+                    stackOwnsMerge &&
                     stackAutoMerge &&
                     can("enable-auto-merge") &&
                     allowedMergeMethods.length > 0
                   }
                   preferAutoMerge={checksState !== null && checksState !== "passing"}
-                  autoMergeArmed={!queue && stackAutoMerge && autoMergeArmed}
-                  canCancelAutoMerge={stackAutoMerge && can("disable-auto-merge")}
+                  autoMergeArmed={!queue && stackOwnsMerge && stackAutoMerge && autoMergeArmed}
+                  canCancelAutoMerge={stackOwnsMerge && stackAutoMerge && can("disable-auto-merge")}
                   onActed={() => {
                     refreshDetail();
                     onActed?.();
