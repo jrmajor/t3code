@@ -54,6 +54,35 @@ it("keeps flat project-folder rows in send order when threads share a hidden gro
   expect(activeThreads.map((row) => row.id)).toEqual(["latest", "middle-grouped", "older-grouped"]);
 });
 
+it("keeps group members together in send order when the list shows groups", () => {
+  const group = { id: "group-a", name: "Alpha" };
+  const thread = (id: string, minute: number, inGroup: boolean) => ({
+    ...active!,
+    id: ThreadId.make(id),
+    createdAt: "2026-06-01T00:00:00.000Z",
+    latestUserAuthoredMessageAt: `2026-06-01T00:0${minute}:00.000Z`,
+    group: inGroup ? group : null,
+  });
+  const { activeThreads } = partitionThreadList({
+    threads: [
+      thread("older-grouped", 1, true),
+      thread("middle", 2, false),
+      thread("newer-grouped", 3, true),
+      thread("latest", 4, false),
+    ],
+    now: NOW,
+    sortActiveBySend: true,
+    groupActiveBySend: true,
+    isWorking: () => false,
+  });
+  expect(activeThreads.map((row) => row.id)).toEqual([
+    "latest",
+    "newer-grouped",
+    "older-grouped",
+    "middle",
+  ]);
+});
+
 it("swaps Snooze into full swipe without promoting the second button when snooze is gated", () => {
   const swipes = changeThreadSwipe(DEFAULT_THREAD_SWIPES, "full", "snooze");
   expect(swipes).toEqual({ full: "snooze", secondary: "settle" });
