@@ -14,9 +14,12 @@ import {
   previewAnnotationContextRecord,
   previewAnnotationFromRecord,
   previewAnnotationTargetText,
+  pullRequestChipMergesIntoCard,
   resolveUserMessageContext,
   selectedMessageContextFragment,
+  reviewCommentContextId,
   reviewCommentContextRecord,
+  reviewCommentShowsAsCard,
   terminalContextRecord,
   uploadedAttachmentContextRecord,
 } from "./composerContextRecords";
@@ -415,5 +418,39 @@ describe("selectedMessageContextFragment", () => {
 
     expect(fragment).toContain(review.contextId);
     expect(fragment).not.toContain(terminal.contextId);
+  });
+});
+
+describe("review comments as cards", () => {
+  const url = "https://github.com/pingdotgg/t3code/pull/51820";
+  const pullRequest = {
+    kind: "review-comment",
+    contextId: reviewCommentContextId(`pr-reference:${url}`),
+    label: "#51820",
+  };
+  const selection = {
+    kind: "review-comment",
+    contextId: reviewCommentContextId(`pull-request-selection:${url}:1`),
+    label: "#51820 TrackerScopePicker.tsx L53 to L56",
+  };
+
+  it("keeps a whole pull request a chip and shows its remarks and selections as cards", () => {
+    expect(reviewCommentShowsAsCard(pullRequest.contextId)).toBe(false);
+    expect(reviewCommentShowsAsCard(reviewCommentContextId(`pull-request-context:${url}`))).toBe(
+      false,
+    );
+    expect(reviewCommentShowsAsCard(selection.contextId)).toBe(true);
+    expect(reviewCommentShowsAsCard(reviewCommentContextId(`pr-comment:${url}:comment:1`))).toBe(
+      true,
+    );
+    expect(reviewCommentShowsAsCard(reviewCommentContextId("diff-comment-1"))).toBe(true);
+  });
+
+  it("merges a pull request chip only into a card from that pull request", () => {
+    expect(pullRequestChipMergesIntoCard(pullRequest, selection)).toBe(true);
+    expect(pullRequestChipMergesIntoCard({ ...pullRequest, label: "#5182" }, selection)).toBe(
+      false,
+    );
+    expect(pullRequestChipMergesIntoCard(selection, pullRequest)).toBe(false);
   });
 });

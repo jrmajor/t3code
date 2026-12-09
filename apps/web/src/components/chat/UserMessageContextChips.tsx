@@ -40,6 +40,7 @@ import { buildExpandedImagePreview } from "./ExpandedImagePreview";
 import { WorkspaceEntryIcon, WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
 import {
+  ContextCardPopover,
   ContextChipPopover as UserMessageContextPopover,
   FileChip,
   ImageChipButton,
@@ -53,6 +54,9 @@ import {
   pullRequestContextDisplayState,
   pullRequestContextKindLabel,
   reviewCommentContextLabel,
+  pullRequestChipMergesIntoCard,
+  reviewCommentCardPreview,
+  reviewCommentShowsAsCard,
 } from "~/lib/composerContextRecords";
 import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
 import { ContextChip, ContextChipLabel, type ContextChipKind } from "../ContextChip";
@@ -356,6 +360,9 @@ function UserMessageElementDetails({
 
 interface UserMessageContextRenderContext {
   reference: ChatMarkdownContextReference;
+  /** The records of `reference.previous` and `reference.next`, for a pull request chip merged into a review card. */
+  previousRecord: KnownComposerContextRecord | undefined;
+  nextRecord: KnownComposerContextRecord | undefined;
   annotationImage: ChatImageAttachment | null;
   attachment: ChatImageAttachment | ChatFileAttachment | null;
   copyMarkdown: string;
@@ -546,6 +553,15 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
         if (record.kind !== "review-comment") {
           return <UnavailableUserMessageContextChip {...context} />;
         }
+        const { reference } = context;
+        // The card after it shows this chip in its title, when that card can show.
+        if (
+          reference.next &&
+          context.nextRecord?.kind === "review-comment" &&
+          pullRequestChipMergesIntoCard(reference, reference.next)
+        ) {
+          return null;
+        }
         const isPullRequest = isPullRequestSummaryContext(record);
         const isFileQuote = !isPullRequest && isFileQuoteReviewComment(record);
         const label = reviewCommentContextLabel(record, context.m);
@@ -555,6 +571,62 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             ? context.m(msg("File excerpt"))
             : context.m(msg("Review comment"));
         const pullRequestState = pullRequestContextDisplayState(record) ?? "unknown";
+        const details = (
+          <Suspense fallback={null}>
+            <LazyUserMessageReviewCommentCard comment={{ ...record, id: record.contextId }} />
+          </Suspense>
+        );
+        if (!isPullRequest && !isFileQuote && reviewCommentShowsAsCard(record.contextId)) {
+          const merged =
+            reference.previous &&
+            context.previousRecord?.kind === "review-comment" &&
+            pullRequestChipMergesIntoCard(reference.previous, reference)
+              ? { reference: reference.previous, record: context.previousRecord }
+              : null;
+          const leading = merged ? merged.reference.leading : reference.leading;
+          return (
+            <span
+              className={cn(
+                "block",
+                !leading && "mt-[0.65rem]",
+                !reference.trailing && "mb-[0.65rem]",
+              )}
+            >
+              <ContextCardPopover
+                icon={<MessageCircleIcon />}
+                title={label}
+                {...reviewCommentCardPreview(record)}
+                pullRequest={
+                  merged
+                    ? {
+                        label: merged.reference.label,
+                        chip: (
+                          <UserMessagePullRequestContextChip
+                            record={merged.record}
+                            copyMarkdown=""
+                            kind={
+                              PULL_REQUEST_CHIP_KINDS[
+                                pullRequestContextDisplayState(merged.record) ?? "unknown"
+                              ]
+                            }
+                          />
+                        ),
+                      }
+                    : undefined
+                }
+                copyMarkdown={
+                  merged
+                    ? `${contextReferenceMarkdown(merged.reference)} ${context.copyMarkdown}`
+                    : context.copyMarkdown
+                }
+                accessibleLabel={context.m(msg`${{ kind: kindLabel }}, ${{ label }}`)}
+                onPreload={preloadUserMessageReviewCommentCard}
+              >
+                {details}
+              </ContextCardPopover>
+            </span>
+          );
+        }
         if (isPullRequest && record.pullRequest !== undefined) {
           return (
             <UserMessagePullRequestContextChip
@@ -564,11 +636,6 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
             />
           );
         }
-        const details = (
-          <Suspense fallback={null}>
-            <LazyUserMessageReviewCommentCard comment={{ ...record, id: record.contextId }} />
-          </Suspense>
-        );
         const accessibleLabel = record.pullRequest
           ? context.m(
               msg`${{ kind: kindLabel }}, ${{ label }}, ${{ title: record.pullRequest.title }}`,
@@ -622,9 +689,19 @@ const userMessageContextPresentationRegistry = createContextPresentationRegistry
   fallback: (_kind, _record, context) => <UnavailableUserMessageContextChip {...context} />,
 });
 
+function contextReferenceMarkdown(reference: ChatMarkdownContextReference): string {
+  return formatComposerContextReference({
+    kind: reference.kind,
+    contextId: reference.contextId as ComposerContextId,
+    label: reference.label,
+  });
+}
+
 export function UserMessageContextReferenceChip(props: {
   reference: ChatMarkdownContextReference;
   record: KnownComposerContextRecord | undefined;
+  previousRecord: KnownComposerContextRecord | undefined;
+  nextRecord: KnownComposerContextRecord | undefined;
   annotationImage: ChatImageAttachment | null;
   attachment: ChatImageAttachment | ChatFileAttachment | null;
   onExpandImage: (image: ChatImageAttachment) => void;
@@ -633,13 +710,11 @@ export function UserMessageContextReferenceChip(props: {
 }) {
   const m = useMessages();
   const locale = useFormattingLocale();
-  const copyMarkdown = formatComposerContextReference({
-    kind: props.reference.kind,
-    contextId: props.reference.contextId as ComposerContextId,
-    label: props.reference.label,
-  });
+  const copyMarkdown = contextReferenceMarkdown(props.reference);
   return userMessageContextPresentationRegistry.render(props.reference.kind, props.record, {
     reference: props.reference,
+    previousRecord: props.previousRecord,
+    nextRecord: props.nextRecord,
     annotationImage: props.annotationImage,
     attachment: props.attachment,
     copyMarkdown,

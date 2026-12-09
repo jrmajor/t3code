@@ -136,6 +136,26 @@ export function collectAssistantCitations(text: string) {
   return citations;
 }
 
+/**
+ * Moves each quote's comment out of the quote, into the text right after it. A reply used to live
+ * inside the quote; now it is the text that follows one, so a draft keeps only that form. Sent
+ * messages keep their comments.
+ */
+export function moveAssistantCitationCommentsToText(prompt: string): string {
+  if (!prompt.includes("comment=")) return prompt;
+  let text = "";
+  let cursor = 0;
+  for (const match of collectAssistantCitations(prompt)) {
+    const { comment, ...quote } = match.citation;
+    if (comment === undefined) continue;
+    const next = prompt.charAt(match.end);
+    const separator = next === "" || /\s/u.test(next) ? "" : " ";
+    text += `${prompt.slice(cursor, match.start)}${serializeAssistantCitation(quote)} ${comment}${separator}`;
+    cursor = match.end;
+  }
+  return cursor === 0 ? prompt : text + prompt.slice(cursor);
+}
+
 export function assistantCitationsToPlainText(prompt: string): string {
   return prompt.replace(CITATION_LINK, (source: string, href: string) => {
     const citation = parseAssistantCitationHref(href);

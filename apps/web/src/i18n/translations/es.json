@@ -9404,27 +9404,6 @@
   "66d7c8b47243bc61": ["Ir a la respuesta citada: ", ["label"]],
   "68022c0f55362724": ["Ir a la respuesta a la que contesta: ", ["label"]],
   "f0dee97ffafeeb7d": ["Ver el texto citado del asistente: ", ["label"]],
-  "df82478034ae69c6": "Editar comentario de la cita",
-  "5eeb203080dd342c": "Añadir comentario a la cita",
-  "8203f2f0724e25c3": "Comentar el texto seleccionado",
-  "392f151cfaf9c7cc": "Enter para guardar el comentario de la cita; Command/Ctrl+Enter para guardar y enviar; Shift+Enter para una línea nueva.",
-  "719979312f837062": "Añade un comentario opcional...",
-  "5faaba2f94d48413": "Acortar comentario",
-  "49e356fb6a8bc6f1": ["Guardar en el editor (", ["shortcut"], ")"],
-  "b667ece21d884a48": ["Guardar y enviar (", ["shortcut"], ")"],
-  "5b77aa0071e5b735": "Enviar",
-  "3c8a9de1773bb67a": "¿Descartar tu comentario?",
-  "abac141768d80661": "Seguir editando",
-  "55ea4384a5bea291": "Guardar",
-  "f4238bce6dd83f34": [
-    "Los comentarios pueden tener hasta",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " caracteres."
-  ],
   "4ba4497d44b69930": "No se pudo abrir la respuesta citada",
   "9589508432b3f913": "Haz clic en la cita para volver a intentarlo.",
   "6d81f52fa8882a54": "El texto citado ha cambiado",

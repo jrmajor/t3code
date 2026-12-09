@@ -88,6 +88,7 @@ import {
 } from "./queuedMessageEdit";
 import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import type { QueuedMessageStashMove } from "./useComposerStash";
+import { moveAssistantCitationCommentsToText } from "@t3tools/shared/assistantCitations";
 
 interface EditingQueuedRun {
   readonly threadId: ThreadId;
@@ -345,9 +346,12 @@ export function useQueuedRunEdit(input: {
     // A reply shows above the composer while its message is edited, not as a chip in the text.
     // Only the reply the text still points at: a removed or replaced one stays behind as a record.
     const reply = records.find(isResponseContextRecord);
-    const text = restoreTrailingTokenSpace(
-      reply ? removeInlineContextReference(sentText, reply.contextId).prompt : sentText,
-      collectComposerPromptInlineTokens,
+    // A message queued on mobile can still hold a quote comment; the composer holds it as text.
+    const text = moveAssistantCitationCommentsToText(
+      restoreTrailingTokenSpace(
+        reply ? removeInlineContextReference(sentText, reply.contextId).prompt : sentText,
+        collectComposerPromptInlineTokens,
+      ),
     );
     const run = serverProjection?.runs.find((run) => run.id === request.runId);
     const followsThreadSelection = message?.followsThreadSelection === true;

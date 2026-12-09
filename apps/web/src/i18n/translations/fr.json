@@ -9466,27 +9466,6 @@
   "66d7c8b47243bc61": ["Aller à la réponse citée : ", ["label"]],
   "68022c0f55362724": ["Aller à la réponse à laquelle ceci répond : ", ["label"]],
   "f0dee97ffafeeb7d": ["Voir le texte cité de l’assistant : ", ["label"]],
-  "df82478034ae69c6": "Modifier le commentaire de la citation",
-  "5eeb203080dd342c": "Ajouter un commentaire à la citation",
-  "8203f2f0724e25c3": "Commenter le texte sélectionné",
-  "392f151cfaf9c7cc": "Enter pour enregistrer le commentaire de la citation ; Command/Ctrl+Enter pour enregistrer et envoyer ; Shift+Enter pour une nouvelle ligne.",
-  "719979312f837062": "Ajoutez un commentaire facultatif...",
-  "5faaba2f94d48413": "Raccourcir le commentaire",
-  "49e356fb6a8bc6f1": ["Enregistrer dans le brouillon (", ["shortcut"], ")"],
-  "b667ece21d884a48": ["Enregistrer et envoyer (", ["shortcut"], ")"],
-  "5b77aa0071e5b735": "Envoyer",
-  "3c8a9de1773bb67a": "Abandonner votre commentaire ?",
-  "abac141768d80661": "Continuer la modification",
-  "55ea4384a5bea291": "Enregistrer",
-  "f4238bce6dd83f34": [
-    "Les commentaires peuvent contenir jusqu’à",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " caractères."
-  ],
   "4ba4497d44b69930": "Impossible d’ouvrir la réponse citée",
   "9589508432b3f913": "Cliquez sur la citation pour réessayer.",
   "6d81f52fa8882a54": "Le texte cité a changé",

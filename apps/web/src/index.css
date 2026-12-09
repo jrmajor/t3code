@@ -786,9 +786,6 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
       transparent
     );
   }
-  body[data-citation-comment-highlights] ::highlight(t3-assistant-citation-comment) {
-    background-color: color-mix(in oklab, var(--primary) 45%, transparent);
-  }
   :root {
     /* Keep the original T3 Code artwork palettes as the defaults. Built-in
        themes override them with their own pigments in the components layer. */
@@ -2786,7 +2783,11 @@ code {
    inline box keeps it beside the preceding text. Selected chips need a single
    box for their outline or range highlight. */
 .composer-tiptap
-  span.react-renderer:not(.ProseMirror-selectednode, .composer-chip-range-selected)::before {
+  span.react-renderer:not(
+    .ProseMirror-selectednode,
+    .composer-chip-range-selected,
+    .composer-card
+  )::before {
   content: "";
   display: inline-block;
 }
@@ -2846,6 +2847,29 @@ code {
   background: Highlight;
   opacity: 0.3;
   pointer-events: none;
+}
+
+/* A card is a block inside the line, so the text after it starts below it. */
+.composer-tiptap .composer-card {
+  display: block;
+  margin-block: 0.25rem;
+  border-radius: var(--radius-lg);
+}
+
+.composer-tiptap .composer-card.composer-chip-range-selected::after {
+  border-radius: var(--radius-lg);
+}
+
+/* A pull request chip right before a card from it shows in the card's title instead. */
+.composer-tiptap .composer-card-merged {
+  display: none;
+}
+
+/* The space after a card starts the reply's line. A monospace space is exactly 1ch wide, so
+   pulling it back by that much lines the reply up with the card. */
+.composer-tiptap .composer-card-gap {
+  font-family: var(--font-mono);
+  margin-inline-start: -1ch;
 }
 
 /* Rich-text task lists render as real checkboxes. Tiptap's TaskItem NodeView

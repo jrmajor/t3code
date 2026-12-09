@@ -9498,27 +9498,6 @@
   "66d7c8b47243bc61": ["Zur zitierten Antwort: ", ["label"]],
   "68022c0f55362724": ["Zur Antwort, auf die sich dies bezieht: ", ["label"]],
   "f0dee97ffafeeb7d": ["Zitierten Assistententext anzeigen: ", ["label"]],
-  "df82478034ae69c6": "Zitatkommentar bearbeiten",
-  "5eeb203080dd342c": "Kommentar zum Zitat hinzufügen",
-  "8203f2f0724e25c3": "Ausgewählten Text kommentieren",
-  "392f151cfaf9c7cc": "Enter speichert den Zitatkommentar; Command/Ctrl+Enter speichert und sendet; Shift+Enter für eine neue Zeile.",
-  "719979312f837062": "Optionalen Kommentar hinzufügen...",
-  "5faaba2f94d48413": "Kommentar kürzen",
-  "49e356fb6a8bc6f1": ["Im Eingabefeld speichern (", ["shortcut"], ")"],
-  "b667ece21d884a48": ["Speichern und senden (", ["shortcut"], ")"],
-  "5b77aa0071e5b735": "Senden",
-  "3c8a9de1773bb67a": "Kommentar verwerfen?",
-  "abac141768d80661": "Weiter bearbeiten",
-  "55ea4384a5bea291": "Speichern",
-  "f4238bce6dd83f34": [
-    "Kommentare können bis zu",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " Zeichen enthalten."
-  ],
   "4ba4497d44b69930": "Die zitierte Antwort konnte nicht geöffnet werden",
   "9589508432b3f913": "Klicke auf das Zitat, um es erneut zu versuchen.",
   "6d81f52fa8882a54": "Der zitierte Text hat sich geändert",

@@ -16,6 +16,7 @@ import {
   threadLinkContextReferences,
 } from "@t3tools/shared/composerContextReferences";
 
+import { moveAssistantCitationCommentsToText } from "@t3tools/shared/assistantCitations";
 import { restorePastedMarkdownLinks } from "@t3tools/shared/markdownClipboard";
 import { readThreadShell } from "~/state/entities";
 
@@ -79,7 +80,9 @@ export function importPastedComposerText(
 ): string {
   const rewrittenIds =
     fragment && fragment.records.length > 0 ? importContextFragment?.(fragment) : null;
-  if (!rewrittenIds || rewrittenIds.size === 0) return pastedText;
+  if (!rewrittenIds || rewrittenIds.size === 0) {
+    return moveAssistantCitationCommentsToText(pastedText);
+  }
   const nextId = (contextId: string) => {
     const id = rewrittenIds.get(contextId);
     return id ? ComposerContextId.make(id) : undefined;
@@ -95,7 +98,9 @@ export function importPastedComposerText(
       : occurrence.source;
   });
   // A thread the import refused, on a machine this agent cannot read, stays the link it was.
-  return threadLinkContextReferences(text, fragment?.records ?? [], threadTitle, (record) =>
-    nextId(record.contextId),
-  ).text;
+  return moveAssistantCitationCommentsToText(
+    threadLinkContextReferences(text, fragment?.records ?? [], threadTitle, (record) =>
+      nextId(record.contextId),
+    ).text,
+  );
 }

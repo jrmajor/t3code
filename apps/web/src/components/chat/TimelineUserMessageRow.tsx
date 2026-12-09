@@ -922,6 +922,16 @@ function UserTimelineRow({
         <UserMessageContextReferenceChip
           reference={reference}
           record={record}
+          previousRecord={
+            reference.previous
+              ? asKnownContextRecord(resolvedContext.recordsById.get(reference.previous.contextId))
+              : undefined
+          }
+          nextRecord={
+            reference.next
+              ? asKnownContextRecord(resolvedContext.recordsById.get(reference.next.contextId))
+              : undefined
+          }
           annotationImage={annotationImage}
           attachment={attachment}
           onExpandImage={(image) => {

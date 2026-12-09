@@ -226,6 +226,54 @@ export function previewAnnotationTargetText(
   return parts.length === 0 ? record.targetSummary : parts.join(", ");
 }
 
+/**
+ * A review comment is something to answer, so it shows as a card the reply follows. A pull
+ * request brought in as a whole stays a chip. The editor decides from the id alone, before the
+ * record is read.
+ */
+export function reviewCommentShowsAsCard(contextId: string): boolean {
+  return !PULL_REQUEST_REFERENCE_CONTEXT_ID.test(contextId);
+}
+
+/** What a review card shows: the comment, or the selected lines when it has none. */
+export function reviewCommentCardPreview(comment: {
+  readonly text: string;
+  readonly diff: string;
+}) {
+  const text = comment.text.trim();
+  if (text.length > 0) return { text, code: false };
+  const lines = comment.diff.split("\n").filter((line) => !line.startsWith("@@"));
+  return { text: lines.join("\n").replace(/^\n+|\s+$/gu, ""), code: true };
+}
+
+interface InlineReviewReference {
+  readonly kind: string;
+  readonly contextId: string;
+  readonly label: string;
+}
+
+/**
+ * A pull request chip right before a review card from that pull request. The card's title already
+ * starts with the number, so the chip shows there instead of on its own. Only the display changes.
+ */
+export function pullRequestChipMergesIntoCard(
+  chip: InlineReviewReference,
+  card: InlineReviewReference,
+): boolean {
+  return (
+    chip.kind === "review-comment" &&
+    card.kind === "review-comment" &&
+    chip.label.length > 0 &&
+    !reviewCommentShowsAsCard(chip.contextId) &&
+    reviewCommentShowsAsCard(card.contextId) &&
+    card.label.startsWith(`${chip.label} `)
+  );
+}
+
+// Context ids are slugs of the producer id, so `pr-reference:https://…` arrives as `pr-reference-https-…`.
+const PULL_REQUEST_REFERENCE_CONTEXT_ID =
+  /^review-comment_(?:pr-reference|pull-request-context)[-:]/u;
+
 export function isPullRequestSummaryContext(comment: ReviewCommentPresentation): boolean {
   if (comment.pullRequest !== undefined) return true;
   return (

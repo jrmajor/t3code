@@ -117,6 +117,7 @@ import {
   toComposerContextId,
   toKindScopedComposerContextId,
 } from "@t3tools/shared/composerContextReferences";
+import { moveAssistantCitationCommentsToText } from "@t3tools/shared/assistantCitations";
 import { UnifiedSettings } from "@t3tools/contracts/settings";
 
 const isElementContextDetails = Schema.is(ElementContextDetails);
@@ -2945,13 +2946,16 @@ function toHydratedThreadDraft(
   const hydratedImageIds = new Set(images.map((image) => image.id));
 
   return {
-    prompt: ensureInlineContextReferences(persistedDraft.prompt, [
-      ...(persistedDraft.reviewComments ?? []).map(reviewCommentContextReference),
-      ...(persistedDraft.previewAnnotations ?? []).map(previewAnnotationContextReference),
-      ...(persistedDraft.threadContexts ?? []).map(threadContextReference),
-      ...(persistedDraft.environmentContexts ?? []).map(environmentContextReference),
-      ...files.map(fileContextReference),
-    ]),
+    prompt: ensureInlineContextReferences(
+      moveAssistantCitationCommentsToText(persistedDraft.prompt),
+      [
+        ...(persistedDraft.reviewComments ?? []).map(reviewCommentContextReference),
+        ...(persistedDraft.previewAnnotations ?? []).map(previewAnnotationContextReference),
+        ...(persistedDraft.threadContexts ?? []).map(threadContextReference),
+        ...(persistedDraft.environmentContexts ?? []).map(environmentContextReference),
+        ...files.map(fileContextReference),
+      ],
+    ),
     images,
     files,
     nonPersistedImageIds: [],

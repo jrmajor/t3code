@@ -308,6 +308,20 @@ export interface ChatMarkdownContextReference {
   /** Whether it starts or ends its block, for a reference that renders as a block. */
   leading?: boolean;
   trailing?: boolean;
+  /** The context references right before and after it, with only spaces between. */
+  previous?: ChatMarkdownContextReference | undefined;
+  next?: ChatMarkdownContextReference | undefined;
+}
+
+const PREVIOUS_LINK = /\[((?:[^\]\\\n]|\\.)*)\]\(([^)\s]+)\)[ \t]*$/u;
+const NEXT_LINK = /^[ \t]*\[((?:[^\]\\\n]|\\.)*)\]\(([^)\s]+)\)/u;
+
+function adjacentContextReference(
+  match: RegExpExecArray | null,
+): ChatMarkdownContextReference | undefined {
+  if (!match) return undefined;
+  const reference = parseComposerContextHref(match[2]!);
+  return reference ? { ...reference, label: match[1]!.replace(/\\(.)/gu, "$1") } : undefined;
 }
 
 const EMPTY_MARKDOWN_SKILLS: ReadonlyArray<ProviderMentionSkill> = [];
@@ -1671,8 +1685,17 @@ const CHAT_MARKDOWN_COMPONENTS = {
     const contextReference = href ? parseComposerContextHref(href) : null;
     if (contextReference) {
       const label = hastPlainTextDeep(node) || contextReference.contextId;
+      const textBefore = before === undefined ? "" : text.slice(0, before);
+      const previousMatch = PREVIOUS_LINK.exec(textBefore);
+      const previous = adjacentContextReference(previousMatch);
+      if (previous && previousMatch) {
+        previous.leading = CITATION_LEADS_BLOCK.test(textBefore.slice(0, previousMatch.index));
+      }
+      const next = adjacentContextReference(
+        after === undefined ? null : NEXT_LINK.exec(text.slice(after)),
+      );
       return renderContextReference ? (
-        renderContextReference({ ...contextReference, label, leading, trailing })
+        renderContextReference({ ...contextReference, label, leading, trailing, previous, next })
       ) : (
         <span>{label}</span>
       );

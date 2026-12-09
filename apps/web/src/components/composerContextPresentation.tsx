@@ -46,6 +46,8 @@ import {
   reviewCommentContextLabel,
   reviewCommentRangeText,
   reviewCommentSectionText,
+  reviewCommentCardPreview,
+  reviewCommentShowsAsCard,
   terminalContextReference,
   uploadedAttachmentContextRecord,
 } from "~/lib/composerContextRecords";
@@ -62,6 +64,7 @@ import {
 } from "./contextPresentationRegistry";
 import type { ContextChipKind } from "./ContextChip";
 import {
+  ContextCardPopover,
   ContextChipPopover,
   ContextChipShell,
   FileChip,
@@ -405,6 +408,47 @@ function ReviewCommentContextChip(props: {
   );
 }
 
+function ReviewCommentContextCard(props: {
+  record: ReviewCommentContext;
+  pullRequest: ReviewCommentContext | undefined;
+  onRemove: (() => void) | undefined;
+}) {
+  const messages = useMessages();
+  const label = reviewCommentContextLabel(props.record, messages);
+  const pullRequest = props.pullRequest;
+  const isFileQuote = isFileQuoteReviewComment(props.record);
+  return (
+    <ContextCardPopover
+      icon={isFileQuote ? <QuoteIcon /> : <MessageCircleIcon />}
+      title={label}
+      pullRequest={
+        pullRequest?.pullRequest === undefined
+          ? undefined
+          : {
+              label: reviewCommentContextLabel(pullRequest, messages),
+              chip: (
+                <PullRequestContextChip
+                  record={pullRequest}
+                  kind={
+                    PULL_REQUEST_CHIP_KINDS[
+                      pullRequestContextDisplayState(pullRequest) ?? "unknown"
+                    ]
+                  }
+                />
+              ),
+            }
+      }
+      {...reviewCommentCardPreview(props.record)}
+      accessibleLabel={messages(
+        msg`${{ kind: messages(isFileQuote ? msg("File excerpt") : msg("Review comment")) }}, ${{ label }}`,
+      )}
+      onRemove={props.onRemove}
+    >
+      <ComposerReviewCommentDetails comment={props.record} />
+    </ContextCardPopover>
+  );
+}
+
 function previewAnnotationTooltip(
   annotation: PreviewAnnotationPayload,
   resolve: MessageResolver,
@@ -586,7 +630,10 @@ function UnresolvedContextChip(props: { label: string }) {
 
 interface ComposerContextRenderContext {
   label: string;
+  contextId: string;
   onRemove: (() => void) | undefined;
+  /** The pull request a review card shows in its title, from the chip merged into it. */
+  pullRequest?: ComposerDraftContextRecord | undefined;
 }
 
 const composerContextPresentationRegistry = createContextPresentationRegistry<
@@ -649,6 +696,19 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
           return <UnresolvedContextChip label={context.label} />;
         }
         const isPullRequest = isPullRequestSummaryContext(entry.record);
+        if (!isPullRequest && reviewCommentShowsAsCard(context.contextId)) {
+          return (
+            <ReviewCommentContextCard
+              record={entry.record}
+              pullRequest={
+                context.pullRequest?.kind === "review-comment"
+                  ? context.pullRequest.record
+                  : undefined
+              }
+              onRemove={context.onRemove}
+            />
+          );
+        }
         const pullRequestState = pullRequestContextDisplayState(entry.record) ?? "unknown";
         if (isPullRequest && entry.record.pullRequest !== undefined) {
           return (
@@ -707,14 +767,20 @@ const composerContextPresentationRegistry = createContextPresentationRegistry<
 });
 
 export function ComposerContextReferenceChip(props: {
-  onRemove?: () => void;
   kind: string;
   contextId: string;
   label: string;
+  onRemove?: (() => void) | undefined;
+  pullRequestContextId?: string | undefined;
 }): ReactElement {
   const records = use(ComposerContextRecordsContext);
   return composerContextPresentationRegistry.render(props.kind, records.get(props.contextId), {
     label: props.label,
+    contextId: props.contextId,
     onRemove: props.onRemove,
+    pullRequest:
+      props.pullRequestContextId === undefined
+        ? undefined
+        : records.get(props.pullRequestContextId),
   });
 }

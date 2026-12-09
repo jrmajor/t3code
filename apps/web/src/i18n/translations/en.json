@@ -9261,27 +9261,6 @@
   "66d7c8b47243bc61": ["Go to quoted response: ", ["label"]],
   "68022c0f55362724": ["Go to the response this replies to: ", ["label"]],
   "f0dee97ffafeeb7d": ["View cited assistant text: ", ["label"]],
-  "df82478034ae69c6": "Edit citation comment",
-  "5eeb203080dd342c": "Add comment to citation",
-  "8203f2f0724e25c3": "Comment on selected text",
-  "392f151cfaf9c7cc": "Enter to save the citation comment; Command/Ctrl+Enter to save and send; Shift+Enter for a new line.",
-  "719979312f837062": "Add an optional comment...",
-  "5faaba2f94d48413": "Shorten comment",
-  "49e356fb6a8bc6f1": ["Save to composer (", ["shortcut"], ")"],
-  "b667ece21d884a48": ["Save and send (", ["shortcut"], ")"],
-  "5b77aa0071e5b735": "Send",
-  "3c8a9de1773bb67a": "Discard your comment?",
-  "abac141768d80661": "Keep editing",
-  "55ea4384a5bea291": "Save",
-  "f4238bce6dd83f34": [
-    "Comments can contain up to",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " characters."
-  ],
   "4ba4497d44b69930": "Could not open the cited response",
   "9589508432b3f913": "Click the citation to try again.",
   "6d81f52fa8882a54": "The quoted text has changed",

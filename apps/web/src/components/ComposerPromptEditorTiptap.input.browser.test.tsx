@@ -1195,6 +1195,7 @@ it.each([
     await userEvent.keyboard(keys);
     const end = TextSelection.atEnd(editor.state.doc).to;
     expect(editor.state.selection.head).toBe(end);
-    expect(editor.state.selection.anchor).toBe(collapsed ? end : 1);
+    // A card that opens the draft has no caret position before it, so only the reply is selected.
+    expect(editor.state.selection.anchor).toBe(collapsed ? end : 2);
   },
 );

@@ -18,7 +18,9 @@ import {
 import {
   reviewCommentContextLabel,
   reviewCommentContextRecord,
+  reviewCommentContextReference,
 } from "~/lib/composerContextRecords";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 
 import {
   buildAddSelectionToAgentHandoff,
@@ -737,6 +739,7 @@ describe("a second handoff into the same composer", () => {
     diff: "",
   });
   const ids = (comments: ReadonlyArray<ReviewCommentContext>) => comments.map((c) => c.id);
+  const ref = (id: string) => formatInlineContextReference(reviewCommentContextReference(chip(id)));
 
   it("keeps the earlier findings and their chips", () => {
     const next = appendHandoff(
@@ -746,7 +749,9 @@ describe("a second handoff into the same composer", () => {
       },
       { prompt: "Fix the second finding.", reviewComments: [chip("pull-request-finding:t2")] },
     );
-    expect(next.prompt).toBe("Fix the first finding.\n\nFix the second finding.");
+    expect(next.prompt).toBe(
+      `Fix the first finding.\n\n${ref("pull-request-finding:t2")} Fix the second finding.`,
+    );
     expect(ids(next.reviewComments)).toEqual([
       "pull-request-finding:t1",
       "pull-request-finding:t2",
@@ -770,7 +775,9 @@ describe("a second handoff into the same composer", () => {
         ],
       },
     );
-    expect(next.prompt).toBe("why this?\n\nand this?");
+    expect(next.prompt).toBe(
+      `why this?\n\n${ref("pull-request-selection:page.tsx:8:9")} and this?`,
+    );
     expect(ids(next.reviewComments)).toEqual([
       "pull-request-context:42",
       "pull-request-selection:page.tsx:1:2",

@@ -69,7 +69,6 @@ const schema = getSchemaByResolvedExtensions(
     stubAtom("composer-citation", {
       citation: { default: null },
       source: { default: "" },
-      citeKey: { default: "" },
     }),
     stubAtom("composer-context-reference", {
       kind: { default: "" },
@@ -139,7 +138,6 @@ const plainSchema = getSchemaByResolvedExtensions(
     stubAtom("composer-citation", {
       citation: { default: null },
       source: { default: "" },
-      citeKey: { default: "" },
     }),
     stubAtom("composer-context-reference", {
       kind: { default: "" },

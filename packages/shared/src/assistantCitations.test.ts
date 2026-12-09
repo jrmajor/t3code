@@ -5,6 +5,7 @@ import {
   collectAssistantCitations,
   expandAssistantCitationsForProvider,
   formatAssistantCitationHref,
+  moveAssistantCitationCommentsToText,
   parseAssistantCitationHref,
   renderAssistantCitationsAsText,
   serializeAssistantCitation,
@@ -149,5 +150,22 @@ describe("assistant citation references", () => {
     expect(assistantCitationsToPlainText(prompt)).toBe(
       `${citation.text}${second.text}\n${citation.text}`,
     );
+  });
+});
+
+describe("moveAssistantCitationCommentsToText", () => {
+  const quote = serializeAssistantCitation(citation);
+  const commented = serializeAssistantCitation(withAssistantCitationComment(citation, "why?"));
+
+  it("moves a comment out of its quote into the text after it", () => {
+    expect(moveAssistantCitationCommentsToText(`See ${commented} `)).toBe(`See ${quote} why? `);
+    expect(moveAssistantCitationCommentsToText(`${commented}and more`)).toBe(
+      `${quote} why? and more`,
+    );
+  });
+
+  it("leaves quotes without a comment alone", () => {
+    const prompt = `See ${quote} my reply`;
+    expect(moveAssistantCitationCommentsToText(prompt)).toBe(prompt);
   });
 });

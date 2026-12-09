@@ -4,7 +4,11 @@ import {
   pullRequestLinkCommit,
   resolvePullRequestReviewAnchor,
 } from "@t3tools/shared/pullRequestAnchor";
-import { stripInlineContextReferences } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import {
+  formatInlineContextReference,
+  stripInlineContextReferences,
+} from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import { reviewCommentContextReference } from "~/lib/composerContextRecords";
 import type { PullRequestDetailTab } from "~/rightPanelStore";
 import type { Nodes } from "hast";
 import { GITHUB_ALERT_MARKER } from "@t3tools/shared/markdownGithubAlerts";
@@ -1153,13 +1157,19 @@ export function appendHandoff(
     (incoming.reviewComments ?? []).map((comment) => [comment.id, comment]),
   );
   const existingIds = new Set(existing.reviewComments.map((comment) => comment.id));
+  // The new context comes before the text about it, which reads as a reply to its cards.
+  const lead = (incoming.reviewComments ?? [])
+    .filter((comment) => !existingIds.has(comment.id))
+    .map((comment) => formatInlineContextReference(reviewCommentContextReference(comment)))
+    .join(" ");
+  const text = lead.length === 0 ? added : `${lead} ${added}`;
   return {
     prompt:
       added.length === 0 || isRepeat
         ? existing.prompt
         : kept.length === 0
-          ? added
-          : `${kept}\n\n${added}`,
+          ? text
+          : `${kept}\n\n${text}`,
     // Same-id chips take the newer copy, so a re-fixed thread carries its latest replies.
     reviewComments: [
       ...existing.reviewComments.map((comment) => {

@@ -7,7 +7,6 @@ import { isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSk
 import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
 import {
   Extension,
-  findChildren,
   InputRule,
   Node,
   wrappingInputRule,
@@ -39,15 +38,10 @@ import {
   type ResolvedPos,
 } from "@tiptap/pm/model";
 import {
-  ASSISTANT_CITATION_MAX_COMMENT_LENGTH,
   type AssistantCitation,
   type ComposerContextClipboardFragment,
   type ServerProviderSkill,
 } from "@t3tools/contracts";
-import {
-  serializeAssistantCitation,
-  withAssistantCitationComment,
-} from "@t3tools/shared/assistantCitations";
 import {
   COMPOSER_CONTEXT_CLIPBOARD_MIME,
   encodeComposerContextClipboardHtml,
@@ -117,8 +111,6 @@ import {
   surroundSelectionWithMark,
   stepCaretAcrossStyledEdge,
   type IsKnownModel,
-  type RichDocMap,
-  type RichRun,
   type SkillMeta,
 } from "@t3tools/client-runtime/composer-editor/rich-text-doc";
 import {
@@ -150,14 +142,16 @@ import { WorkspaceEntryTooltip } from "./chat/WorkspaceEntryIcon";
 import { SavedSecretChip } from "./chat/SavedSecretChip";
 import { FileTagChipContent } from "./chat/FileTagChip";
 import { SkillChipPopover, skillPopoverDescription } from "./chat/SkillInlineText";
-import { AssistantCitationChip } from "./chat/AssistantCitationChip";
-import type { AssistantCitationSpeechTarget } from "./chat/AssistantCitationCommentEditor";
-import { HiddenThreadContext } from "./chat/backgroundThread";
+import { AssistantCitationComposerCard } from "./chat/AssistantCitationChip";
 import {
   restoreComposerDraftEditorState,
   saveComposerDraftEditorState,
 } from "@t3tools/client-runtime/composer-editor/draft-history";
 import type { ComposerEditorMode } from "@t3tools/client-runtime/composer-editor/draft-history-cache";
+import {
+  pullRequestChipMergesIntoCard,
+  reviewCommentShowsAsCard,
+} from "~/lib/composerContextRecords";
 import { ModelMentionChip, modelMentionKey, modelMentionKeysAtom } from "./chat/ModelMentionChip";
 import {
   getTimelinePageScrollKey,
@@ -170,15 +164,7 @@ import {
   ComposerContextReferenceChip,
   ComposerContextRecordsContext,
 } from "./composerContextPresentation";
-import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { ComposerCodeBlockNodeView } from "./chat/ComposerCodeBlockNodeView";
-import {
-  findAssistantCitationOccurrence,
-  readStoredAssistantCitationComment,
-  resolveAssistantCitationCommentDismissal,
-  writeStoredAssistantCitationComment,
-  type AssistantCitationOccurrence,
-} from "./chat/assistantCitationCommentDismissal";
 import { composerCodeBlockHighlight } from "./composerCodeBlockHighlight";
 import { ComposerSourceHighlightExtension } from "./composerSourceHighlight";
 import {
@@ -204,7 +190,6 @@ export interface ComposerPromptEditorHandle {
   captureAttachmentInsertion: () => ComposerAttachmentInsertion | undefined;
   waitForComposition: (signal: AbortSignal) => Promise<void> | undefined;
   requestSelectionRange: (value: string, range: { start: number; end: number }) => void;
-  requestCitationComment: (request: ComposerCitationCommentRequest) => void;
   readSnapshot: () => {
     value: string;
     cursor: number;
@@ -258,97 +243,11 @@ export interface ComposerPromptEditorProps {
   onPageScrollKeyDown?: (key: TimelineScrollKey, repeat: boolean) => boolean;
   onPageScrollKeyUp?: (key: string) => void;
   onPageScrollRelease?: () => void;
-  onCitationSubmitAndSend?: () => boolean;
-  /** Saves unsaved citation text into draftKey's replacedValue when a rewrite or draft switch replaces the document. */
-  onCitationDraftSave?: (replacedValue: string, savedValue: string, draftKey: string) => void;
-  /** Stored draft accessors so citation-comment dictation survives switching threads. */
-  citationVoiceDraft?: ComposerCitationVoiceDraft | undefined;
   onPaste: (
     event: React.ClipboardEvent<HTMLElement>,
     readClipboard: (plainTextOnly: boolean) => PastedComposerClipboard,
   ) => void;
   editorRef: React.RefObject<ComposerPromptEditorHandle | null>;
-}
-
-export type ComposerCitationCommentRequest = {
-  previousValue: string;
-  value: string;
-  citationStart: number;
-  sourceAnchor: AssistantCitationSourceAnchor;
-  insertedSpaces: CitationInsertedSpaces;
-};
-
-type ComposerCitationVoiceDraft = {
-  readonly ownerScope?: string | undefined;
-  readonly label: string | null;
-  readonly readPrompt: () => string | null;
-  readonly commitPrompt: (nextPrompt: string) => void;
-  readonly open: () => void;
-};
-
-type CitationInsertedSpaces = { before: boolean; after: boolean };
-
-type OpenCitationComment = {
-  key: string;
-  sourceAnchor?: AssistantCitationSourceAnchor;
-  removeOnCancel?: CitationInsertedSpaces;
-  voiceIdentity?: AssistantCitationOccurrence | undefined;
-};
-
-const ComposerCitationCommentContext = createContext<{
-  draftKey: string;
-  citationVoiceDraft?: ComposerCitationVoiceDraft | undefined;
-  openComment: OpenCitationComment | null;
-  onOpenChange: (
-    citeKey: string,
-    open: boolean,
-    voiceIdentity?: AssistantCitationOccurrence | undefined,
-  ) => void;
-  onDraftChange: (citeKey: string, comment: string) => void;
-  onSubmitAndSend: () => boolean;
-}>({
-  draftKey: "",
-  openComment: null,
-  onOpenChange: () => {},
-  onDraftChange: () => {},
-  onSubmitAndSend: () => false,
-});
-
-// A run's mdStart includes any formatting delimiters opened before the citation.
-function resolveCitationVoiceIdentityAtRun(
-  map: RichDocMap,
-  run: Readonly<RichRun>,
-  citation: AssistantCitation | undefined,
-): AssistantCitationOccurrence | undefined {
-  if (!citation) return undefined;
-  return (
-    findAssistantCitationOccurrence(map.value, run.mdStart + run.openLen, citation) ?? undefined
-  );
-}
-
-function resolveAssistantCitationOccurrence(
-  doc: ProseMirrorNode,
-  citeKey: string,
-): AssistantCitationOccurrence | undefined {
-  const [target] = findChildren(
-    doc,
-    (candidate) =>
-      candidate.type.name === "composer-citation" && candidate.attrs.citeKey === citeKey,
-  );
-  if (!target) return undefined;
-  const map = serializeEditorDoc(doc);
-  const run = map.runs.find(
-    (entry) =>
-      entry.kind === "token" &&
-      entry.nodeName === "composer-citation" &&
-      entry.pmPos === target.pos,
-  );
-  if (!run) return undefined;
-  return resolveCitationVoiceIdentityAtRun(
-    map,
-    run,
-    target.node.attrs.citation as AssistantCitation,
-  );
 }
 
 const RichComposerSkillsContext = createContext<ReadonlyArray<ServerProviderSkill>>([]);
@@ -572,6 +471,302 @@ function ComposerSkillNodeView({ node }: NodeViewProps) {
   );
 }
 
+/**
+ * A card is something the message answers: a quote or a review comment. It sits on its own line,
+ * and the text after it replies.
+ */
+function isCardNode(node: ProseMirrorNode | null | undefined): boolean {
+  if (node?.type.name === "composer-citation") return true;
+  return (
+    node?.type.name === "composer-context-reference" &&
+    node.attrs.kind === "review-comment" &&
+    reviewCommentShowsAsCard((node.attrs.contextId as string) ?? "")
+  );
+}
+
+/** Cite separates a card from the reply with a space, which belongs to the card. */
+function cardGapAfter(doc: ProseMirrorNode, cardEnd: number): 0 | 1 {
+  return doc.resolve(cardEnd).nodeAfter?.text?.startsWith(" ") ? 1 : 0;
+}
+
+/** The card that ends right before the caret, or right before the space after it. */
+function cardBeforeCaret($caret: ResolvedPos): number | null {
+  const before = $caret.nodeBefore;
+  if (!before) return null;
+  if (isCardNode(before)) return $caret.pos - before.nodeSize;
+  if (!before.text?.endsWith(" ")) return null;
+  const $gap = $caret.doc.resolve($caret.pos - 1);
+  const card = $gap.nodeBefore;
+  return card && isCardNode(card) ? $gap.pos - card.nodeSize : null;
+}
+
+function inlineReference(node: ProseMirrorNode) {
+  return {
+    kind: (node.attrs.kind as string) ?? "",
+    contextId: (node.attrs.contextId as string) ?? "",
+    label: (node.attrs.label as string) ?? "",
+  };
+}
+
+/** The pull request chip that shows in the title of the card at `cardPos`, hidden on its own. */
+function mergedPullRequestChip(doc: ProseMirrorNode, cardPos: number) {
+  const card = doc.nodeAt(cardPos);
+  if (card?.type.name !== "composer-context-reference") return null;
+  let chipEnd = cardPos;
+  const between = doc.resolve(cardPos).nodeBefore;
+  if (between?.isText) {
+    if (!/^[ \t]+$/u.test(between.text ?? "")) return null;
+    chipEnd -= between.nodeSize;
+  }
+  const chip = doc.resolve(chipEnd).nodeBefore;
+  if (chip?.type.name !== "composer-context-reference") return null;
+  if (!pullRequestChipMergesIntoCard(inlineReference(chip), inlineReference(card))) return null;
+  return { from: chipEnd - chip.nodeSize, chipEnd, contextId: chip.attrs.contextId as string };
+}
+
+/** The review card whose merged pull request chip starts at `pos`. */
+function cardAfterMergedChip(doc: ProseMirrorNode, pos: number): number | null {
+  const chip = doc.nodeAt(pos);
+  if (chip?.type.name !== "composer-context-reference") return null;
+  let cardPos = pos + chip.nodeSize;
+  const between = doc.nodeAt(cardPos);
+  if (between?.isText) cardPos += between.nodeSize;
+  return mergedPullRequestChip(doc, cardPos)?.from === pos ? cardPos : null;
+}
+
+function deleteCard(tr: Transaction, pos: number): Transaction {
+  const node = tr.doc.nodeAt(pos);
+  if (!node || !isCardNode(node)) return tr;
+  const end = pos + node.nodeSize;
+  const merged = mergedPullRequestChip(tr.doc, pos);
+  // Another card from the pull request still needs the chip; it shows again on its own.
+  let keepChip = false;
+  const chip = merged ? tr.doc.nodeAt(merged.from) : null;
+  if (chip) {
+    tr.doc.descendants((other, otherPos) => {
+      if (otherPos !== pos && other.type.name === "composer-context-reference") {
+        keepChip ||= pullRequestChipMergesIntoCard(inlineReference(chip), inlineReference(other));
+      }
+      return !keepChip;
+    });
+  }
+  return tr.delete(merged && !keepChip ? merged.from : pos, end + cardGapAfter(tr.doc, end));
+}
+
+function removeCardFromView(editor: TiptapEditor, getPos: NodeViewProps["getPos"]) {
+  const pos = typeof getPos === "function" ? getPos() : null;
+  if (typeof pos !== "number") return;
+  // A read-only composer (dictation) can still receive a card, so it can remove one too.
+  const chain = editor.chain();
+  (editor.isEditable ? chain.focus() : chain)
+    .command(({ tr }) => {
+      deleteCard(tr, pos);
+      // A merged pull request chip before the card goes too, so the caret lands where it was.
+      if (editor.isEditable) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(pos)));
+      return true;
+    })
+    .run();
+}
+
+function cardDecorations(doc: ProseMirrorNode): DecorationSet {
+  const decorations: Decoration[] = [];
+  doc.descendants((node, pos) => {
+    if (!isCardNode(node)) return true;
+    const end = pos + node.nodeSize;
+    const merged = mergedPullRequestChip(doc, pos);
+    decorations.push(
+      Decoration.node(
+        pos,
+        end,
+        { class: "composer-card" },
+        { pullRequestContextId: merged?.contextId },
+      ),
+    );
+    if (merged) {
+      decorations.push(
+        Decoration.node(merged.from, merged.chipEnd, { class: "composer-card-merged" }),
+      );
+      if (merged.chipEnd < pos) {
+        decorations.push(Decoration.inline(merged.chipEnd, pos, { class: "composer-card-merged" }));
+      }
+    }
+    if (cardGapAfter(doc, end)) {
+      decorations.push(Decoration.inline(end, end + 1, { class: "composer-card-gap" }));
+    }
+    return false;
+  });
+  return DecorationSet.create(doc, decorations);
+}
+
+const CardPluginKey = new PluginKey<DecorationSet>("composer-card");
+
+const ComposerCardExtension = Extension.create({
+  name: "composer-card",
+  addKeyboardShortcuts() {
+    const select = (editor: TiptapEditor, pos: number) =>
+      editor.commands.command(({ tr }) => {
+        tr.setSelection(NodeSelection.create(tr.doc, pos)).scrollIntoView();
+        return true;
+      });
+    const selectedCard = (editor: TiptapEditor) => {
+      const { selection } = editor.state;
+      return selection instanceof NodeSelection && isCardNode(selection.node) ? selection : null;
+    };
+    // The first press selects the card, so a reply's last Backspace doesn't take the card with it.
+    const remove = (editor: TiptapEditor, direction: -1 | 1) => {
+      const selected = selectedCard(editor);
+      if (selected) {
+        return editor.commands.command(({ tr }) => {
+          deleteCard(tr, selected.from);
+          return true;
+        });
+      }
+      const { selection } = editor.state;
+      if (!selection.empty) return false;
+      if (direction === 1) {
+        if (isCardNode(selection.$from.nodeAfter)) return select(editor, selection.from);
+        const cardPos = cardAfterMergedChip(editor.state.doc, selection.from);
+        return cardPos !== null && select(editor, cardPos);
+      }
+      const pos = cardBeforeCaret(selection.$from);
+      return pos !== null && select(editor, pos);
+    };
+    return {
+      Backspace: ({ editor }) => remove(editor, -1),
+      Delete: ({ editor }) => remove(editor, 1),
+      ArrowUp: ({ editor }) => {
+        const selected = selectedCard(editor);
+        if (selected) {
+          const { doc } = editor.state;
+          const start = mergedPullRequestChip(doc, selected.from)?.from ?? selected.from;
+          const $start = doc.resolve(start);
+          if (start > $start.start()) return editor.commands.setTextSelection(start);
+          // Before a card that opens its line there is no line for the caret, so go to the one above.
+          if ($start.index($start.depth - 1) === 0) return true;
+          return editor.commands.setTextSelection(
+            Selection.near(doc.resolve($start.before()), -1).from,
+          );
+        }
+        const { selection } = editor.state;
+        if (!selection.empty) return false;
+        const { $from } = selection;
+        let cardPos: number | null = null;
+        $from.parent.forEach((child, offset) => {
+          const pos = $from.start() + offset;
+          if (isCardNode(child) && pos < $from.pos) cardPos = pos;
+        });
+        if (cardPos === null) return false;
+        const cardEnd = cardPos + (editor.state.doc.nodeAt(cardPos)?.nodeSize ?? 1);
+        const lineStart = cardEnd + cardGapAfter(editor.state.doc, cardEnd);
+        const { view } = editor;
+        // Only from the reply's first line; further down, Up moves between lines as usual.
+        if (Math.abs(view.coordsAtPos($from.pos).top - view.coordsAtPos(lineStart).top) > 1) {
+          return false;
+        }
+        return select(editor, cardPos);
+      },
+      ArrowDown: ({ editor }) => {
+        const selected = selectedCard(editor);
+        if (selected) {
+          return editor.commands.setTextSelection(
+            selected.to + cardGapAfter(editor.state.doc, selected.to),
+          );
+        }
+        const { selection, doc } = editor.state;
+        if (!selection.empty) return false;
+        const { $from } = selection;
+        const { view } = editor;
+        const firstCard = (block: ProseMirrorNode, blockStart: number, from: number) => {
+          let found: number | null = null;
+          block.forEach((child, offset) => {
+            const pos = blockStart + offset;
+            if (found === null && pos >= from && isCardNode(child)) found = pos;
+          });
+          return found;
+        };
+        const cardPos = firstCard($from.parent, $from.start(), $from.pos);
+        if (cardPos !== null) {
+          const lineEnd = mergedPullRequestChip(doc, cardPos)?.from ?? cardPos;
+          // Only from the line right above the card; further up, Down moves between lines as usual.
+          const onLastLine =
+            lineEnd === $from.pos ||
+            Math.abs(view.coordsAtPos($from.pos).top - view.coordsAtPos(lineEnd, -1).top) <= 1;
+          return onLastLine && select(editor, cardPos);
+        }
+        if (!view.endOfTextblock("down") || $from.depth === 0) return false;
+        const next = doc.resolve($from.after()).nodeAfter;
+        if (!next?.isTextblock) return false;
+        const nextStart = $from.after() + 1;
+        const opening = firstCard(next, nextStart, nextStart);
+        if (opening === null) return false;
+        const lineStart = mergedPullRequestChip(doc, opening)?.from ?? opening;
+        return lineStart === nextStart && select(editor, opening);
+      },
+    };
+  },
+  addProseMirrorPlugins() {
+    return [
+      new Plugin<DecorationSet>({
+        key: CardPluginKey,
+        state: {
+          init: (_, state) => cardDecorations(state.doc),
+          apply: (tr, old) => (tr.docChanged ? cardDecorations(tr.doc) : old),
+        },
+        props: {
+          decorations: (state) => CardPluginKey.getState(state),
+          handleDOMEvents: {
+            // Tiptap hands a mousedown on a card's link or buttons to ProseMirror, which would
+            // select the card, so the next keystroke would replace it.
+            mousedown: (_view, event) =>
+              event.target instanceof Element &&
+              event.target.closest(".composer-card :is(a[href], button)") !== null,
+          },
+        },
+        // Between a card and its space, the caret would sit left of the reply's line. Moving left
+        // selects the card instead; anything else lands after the space.
+        appendTransaction: (transactions, oldState, newState) => {
+          const { selection } = newState;
+          if (!selection.empty || !transactions.some((tr) => tr.selectionSet)) return null;
+          const { $from } = selection;
+          const unchanged = !transactions.some((tr) => tr.docChanged);
+          // A merged pull request chip and the space after it are hidden, so the caret skips them.
+          let hiddenCard: number | null = null;
+          $from.parent.forEach((child, offset) => {
+            const childPos = $from.start() + offset;
+            if (hiddenCard !== null || !isCardNode(child)) return;
+            const merged = mergedPullRequestChip(newState.doc, childPos);
+            if (merged && merged.from < $from.pos && $from.pos <= childPos) hiddenCard = childPos;
+          });
+          if (hiddenCard !== null) {
+            const cardPos: number = hiddenCard;
+            const merged = mergedPullRequestChip(newState.doc, cardPos);
+            const cardEnd = cardPos + (newState.doc.nodeAt(cardPos)?.nodeSize ?? 1);
+            return newState.tr.setSelection(
+              TextSelection.create(
+                newState.doc,
+                unchanged && merged && oldState.selection.from >= $from.pos
+                  ? merged.from
+                  : cardEnd + cardGapAfter(newState.doc, cardEnd),
+              ),
+            );
+          }
+          const card = $from.nodeBefore;
+          if (!card || !isCardNode(card) || !cardGapAfter(newState.doc, $from.pos)) {
+            return null;
+          }
+          const leftward =
+            unchanged && oldState.selection.empty && oldState.selection.from === $from.pos + 1;
+          return newState.tr.setSelection(
+            leftward
+              ? NodeSelection.create(newState.doc, $from.pos - card.nodeSize)
+              : TextSelection.create(newState.doc, $from.pos + 1),
+          );
+        },
+      }),
+    ];
+  },
+});
+
 const ComposerCitationExtension = Node.create({
   name: "composer-citation",
   group: "inline",
@@ -582,7 +777,6 @@ const ComposerCitationExtension = Node.create({
     return {
       citation: { default: null },
       source: { default: "" },
-      citeKey: { default: "" },
     };
   },
   parseHTML() {
@@ -594,182 +788,20 @@ const ComposerCitationExtension = Node.create({
   addNodeView() {
     return ReactNodeViewRenderer(ComposerCitationNodeView);
   },
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        props: {
-          handleDOMEvents: {
-            // Tiptap hands a mousedown on the source link to ProseMirror, which would select the
-            // chip, so the next keystroke would replace the citation.
-            mousedown: (_view, event) =>
-              event.target instanceof Element &&
-              event.target.closest("[data-composer-citation-chip] a[href]") !== null,
-          },
-        },
-      }),
-    ];
-  },
 });
 
 function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
-  const commentContext = use(ComposerCitationCommentContext);
-  const citation = node.attrs.citation as AssistantCitation;
-  const citeKey = node.attrs.citeKey as string;
-  const commentTarget =
-    commentContext.openComment?.key === citeKey ? commentContext.openComment : null;
-  const citationVoiceDraft = commentContext.citationVoiceDraft;
-  const voiceIdentity = commentTarget?.voiceIdentity;
-  const speechTarget: AssistantCitationSpeechTarget | undefined =
-    voiceIdentity && citationVoiceDraft
-      ? {
-          ownerKey: JSON.stringify([
-            "citation",
-            citationVoiceDraft.ownerScope ?? commentContext.draftKey,
-            voiceIdentity.baseHref,
-            voiceIdentity.index,
-          ]),
-          label: citationVoiceDraft.label,
-          persistentDraft: {
-            readStoredText: () => {
-              const storedPrompt = citationVoiceDraft.readPrompt();
-              return storedPrompt === null
-                ? null
-                : readStoredAssistantCitationComment(storedPrompt, voiceIdentity);
-            },
-            commitStoredText: (text) => {
-              const storedPrompt = citationVoiceDraft.readPrompt();
-              if (storedPrompt === null) return;
-              const nextPrompt = writeStoredAssistantCitationComment(
-                storedPrompt,
-                voiceIdentity,
-                text,
-              );
-              if (nextPrompt === null) {
-                if (text.trim().length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH) {
-                  // Surface a finish error on the voice controller instead of silently dropping an over-limit comment.
-                  throw new Error("Citation comment exceeds maximum length.");
-                }
-                return;
-              }
-              if (nextPrompt !== storedPrompt) {
-                citationVoiceDraft.commitPrompt(nextPrompt);
-              }
-            },
-            open: citationVoiceDraft.open,
-          },
-        }
-      : undefined;
-
-  const nodePos = () => {
-    const pos = typeof getPos === "function" ? getPos() : null;
-    return typeof pos === "number" ? pos : null;
-  };
-
-  const onSaveComment = (comment: string): boolean => {
-    if (!editor.isEditable) return false;
-    const pos = nodePos();
-    if (pos === null) return false;
-    const current = editor.state.doc.nodeAt(pos);
-    if (!current || current.type.name !== "composer-citation") return false;
-    const currentCitation = current.attrs.citation as AssistantCitation;
-    const next = withAssistantCitationComment(currentCitation, comment);
-    // An unchanged comment would still record an undo step that does nothing.
-    if (next.comment === currentCitation.comment) return true;
-    const tr = editor.state.tr.setNodeMarkup(pos, undefined, {
-      ...current.attrs,
-      citation: next,
-      source: serializeAssistantCitation(next),
-    });
-    editor.view.dispatch(tr);
-    return true;
-  };
-
-  const removeOnCancel = commentTarget?.removeOnCancel;
-  const onRemove = () => {
-    if (!removeOnCancel) return;
-    const pos = nodePos();
-    if (pos === null) return;
-    const { doc } = editor.state;
-    const current = doc.nodeAt(pos);
-    if (!current) return;
-    const end = pos + current.nodeSize;
-    const from = removeOnCancel.before && doc.textBetween(pos - 1, pos) === " " ? pos - 1 : pos;
-    const to = removeOnCancel.after && doc.textBetween(end, end + 1) === " " ? end + 1 : end;
-    // A read-only composer (dictation) can still receive a new citation, so Cancel must undo it.
-    const chain = editor.chain();
-    (editor.isEditable ? chain.focus() : chain).deleteRange({ from, to }).run();
-  };
-
-  const sentRef = useRef(false);
-  const onRestoreFocus = () => {
-    const sent = sentRef.current;
-    sentRef.current = false;
-    if (!editor.isEditable) return;
-    const pos = nodePos();
-    const current = pos === null ? null : editor.state.doc.nodeAt(pos);
-    if (pos === null || current?.type.name !== "composer-citation") {
-      if (sent) editor.view.focus();
-      return;
-    }
-    // Cite ends the text with a space after the chip; typing before it glues the words to the citation.
-    // Mid-text, skipping the space would glue them to the next word instead.
-    const end = pos + current.nodeSize;
-    const { doc } = editor.state;
-    const trailingSpace =
-      doc.textBetween(end, end + 1) === " " && doc.resolve(end).end() === end + 1;
-    const caret = trailingSpace ? end + 1 : end;
-    // The send's controlled rewrite may still be pending; emitting this caret move would restore the old prompt.
-    editor.chain().setMeta(SILENT_SELECTION_META, sent).focus(caret).run();
-  };
-
   return (
     <NodeViewWrapper
       as="span"
-      className={CHIP_NODE_SELECTION_CLASS_NAME}
+      className="block select-none"
       contentEditable={false}
       spellCheck={false}
       data-composer-citation-chip="true"
-      onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
-        if (
-          !editor.isEditable ||
-          event.key !== "Tab" ||
-          event.shiftKey ||
-          event.altKey ||
-          event.metaKey ||
-          event.ctrlKey ||
-          !(event.target instanceof HTMLElement) ||
-          event.target.dataset.citationCommentTrigger === undefined
-        ) {
-          return;
-        }
-        event.preventDefault();
-        onRestoreFocus();
-      }}
     >
-      <AssistantCitationChip
-        citation={citation}
-        commentEditor={{
-          open: commentTarget !== null,
-          sourceAnchor: commentTarget?.sourceAnchor,
-          speechTarget,
-          onOpenChange: (open) => {
-            if (open && !editor.isEditable) return;
-            commentContext.onOpenChange(
-              citeKey,
-              open,
-              open ? resolveAssistantCitationOccurrence(editor.state.doc, citeKey) : undefined,
-            );
-          },
-          ...(removeOnCancel ? { onCancel: onRemove } : {}),
-          onSave: onSaveComment,
-          onDraftChange: (comment) => commentContext.onDraftChange(citeKey, comment),
-          onSaveAndSend: (comment) => {
-            if (!onSaveComment(comment)) return false;
-            sentRef.current = commentContext.onSubmitAndSend();
-            return true;
-          },
-          onRestoreFocus,
-        }}
+      <AssistantCitationComposerCard
+        citation={node.attrs.citation as AssistantCitation}
+        onRemove={() => removeCardFromView(editor, getPos)}
       />
     </NodeViewWrapper>
   );
@@ -800,11 +832,23 @@ const ComposerContextReferenceExtension = Node.create({
   },
 });
 
-function ComposerContextReferenceNodeView({ node, editor, getPos, deleteNode }: NodeViewProps) {
+function ComposerContextReferenceNodeView({
+  node,
+  editor,
+  getPos,
+  deleteNode,
+  decorations,
+}: NodeViewProps) {
+  const card = isCardNode(node);
+  const pullRequestContextId = decorations
+    .map(
+      (decoration) => (decoration.spec as { pullRequestContextId?: string }).pullRequestContextId,
+    )
+    .find((contextId) => contextId !== undefined);
   return (
     <NodeViewWrapper
       as="span"
-      className={CHIP_NODE_SELECTION_CLASS_NAME}
+      className={card ? "block select-none" : CHIP_NODE_SELECTION_CLASS_NAME}
       onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
         // Paste and drop still add chips while dictation makes the editor read-only; a focused chip removes itself.
         if (
@@ -822,10 +866,11 @@ function ComposerContextReferenceNodeView({ node, editor, getPos, deleteNode }: 
       }}
     >
       <ComposerContextReferenceChip
-        onRemove={deleteNode}
         kind={(node.attrs.kind as string) ?? ""}
         contextId={(node.attrs.contextId as string) ?? ""}
         label={(node.attrs.label as string) ?? ""}
+        onRemove={card ? () => removeCardFromView(editor, getPos) : deleteNode}
+        pullRequestContextId={pullRequestContextId}
       />
     </NodeViewWrapper>
   );
@@ -1156,8 +1201,6 @@ function installSteadyIdleCaret(editor: TiptapEditor) {
   };
 }
 
-const SILENT_SELECTION_META = "composerSilentSelection";
-
 const questionAnswerKey = (draftKey: string) => `${draftKey}\u0000answer`;
 // A question answer is temporary, and each request starts a fresh one.
 const isPersistentDraftKey = (draftKey: string) =>
@@ -1268,6 +1311,7 @@ function createComposerExtensions(richText: boolean) {
     ComposerModelExtension,
     ComposerCitationExtension,
     ComposerContextReferenceExtension,
+    ComposerCardExtension,
     ComposerChipSelectionExtension,
     ComposerImeSelectAll,
     ...(richText
@@ -1388,9 +1432,6 @@ function ComposerPromptEditorTiptapInner(
     onPageScrollKeyDown,
     onPageScrollKeyUp,
     onPageScrollRelease,
-    onCitationSubmitAndSend,
-    onCitationDraftSave,
-    citationVoiceDraft,
     onPaste,
     editorRef,
     restoreFocusRef,
@@ -1433,9 +1474,6 @@ function ComposerPromptEditorTiptapInner(
   const hasAppliedControlledSelectionRef = useRef(false);
   const requestedRangeRef = useRef<{ value: string; start: number; end: number } | null>(null);
   const finishCompositionWait = useRef<(() => void) | null>(null);
-  const citationRequestRef = useRef<ComposerCitationCommentRequest | null>(null);
-  const [openCitation, setOpenCitation] = useState<OpenCitationComment | null>(null);
-  const citationDraftRef = useRef<{ key: string; comment: string } | null>(null);
   const [isEmpty, setIsEmpty] = useState(value.length === 0);
   const draftKey = props.answeringQuestion
     ? questionAnswerKey(props.draftKey ?? "")
@@ -1443,36 +1481,10 @@ function ComposerPromptEditorTiptapInner(
   const [renderedDraftKey, setRenderedDraftKey] = useState(draftKey);
   if (renderedDraftKey !== draftKey) {
     setRenderedDraftKey(draftKey);
-    setOpenCitation(null);
     setIsEmpty(value.length === 0);
   }
-  const hiddenThread = use(HiddenThreadContext);
   const appliedDraftKeyRef = useRef(draftKey);
   const draftSetAsideRef = useRef<{ key: string; state: EditorState } | null>(null);
-
-  const citationCommentActions = {
-    draftKey,
-    citationVoiceDraft,
-    openComment: openCitation,
-    onOpenChange: (
-      nodeKey: string,
-      open: boolean,
-      voiceIdentity?: AssistantCitationOccurrence | undefined,
-    ) => {
-      if (!open && citationDraftRef.current?.key === nodeKey) citationDraftRef.current = null;
-      setOpenCitation((current) => {
-        if (open) {
-          if (current?.key === nodeKey) return current;
-          return { key: nodeKey, voiceIdentity };
-        }
-        return current?.key === nodeKey ? null : current;
-      });
-    },
-    onDraftChange: (nodeKey: string, comment: string) => {
-      citationDraftRef.current = { key: nodeKey, comment };
-    },
-    onSubmitAndSend: onCitationSubmitAndSend ?? (() => false),
-  };
 
   const handleEditorChange = (updated: TiptapEditor, transaction: Transaction) => {
     const map = serializeEditorDoc(updated.state.doc);
@@ -1499,7 +1511,7 @@ function ComposerPromptEditorTiptapInner(
       previousSnapshot.contextIds.length === contextIds.length &&
       previousSnapshot.contextIds.every((id, index) => id === contextIds[index])
     );
-    if (isApplyingControlledUpdateRef.current || transaction.getMeta(SILENT_SELECTION_META)) return;
+    if (isApplyingControlledUpdateRef.current) return;
     if (!snapshotChanged) {
       if (didComposerSelectionChangeVisibly(previousSelectionRange, nextSelectionRange)) {
         readCallbacks().onVisibleSelectionChange?.();
@@ -1899,35 +1911,6 @@ function ComposerPromptEditorTiptapInner(
               return true;
             }
           }
-          // Native tab order skips citation comment buttons inside the editor.
-          if (
-            event.key === "Tab" &&
-            event.shiftKey &&
-            !event.altKey &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            view.state.selection.empty
-          ) {
-            const { $from } = view.state.selection;
-            const $citationEnd =
-              $from.pos === $from.end() && $from.nodeBefore?.text === " "
-                ? view.state.doc.resolve($from.pos - 1)
-                : $from;
-            const citation = $citationEnd.nodeBefore;
-            if (citation?.type.name === "composer-citation") {
-              const chip = view.nodeDOM($citationEnd.pos - citation.nodeSize);
-              const commentButton =
-                chip instanceof HTMLElement
-                  ? chip.querySelector<HTMLElement>("[data-citation-comment-trigger]")
-                  : null;
-              if (commentButton) {
-                event.preventDefault();
-                event.stopPropagation();
-                commentButton.focus();
-                return true;
-              }
-            }
-          }
           if (event.key === "Enter" && (event.isComposing || event.keyCode === 229)) {
             event.stopPropagation();
             return true;
@@ -2216,45 +2199,6 @@ function ComposerPromptEditorTiptapInner(
     return next;
   };
 
-  // Save citation drafts before controlled rewrites unmount their node views.
-  const saveCitationDraft = useEffectEvent(
-    (
-      current: TiptapEditor,
-      replaced: string,
-      key: string,
-      applyMode: "none" | "state" | "view" = "none",
-    ): EditorState => {
-      const draft = citationDraftRef.current;
-      citationDraftRef.current = null;
-      if (!draft || !onCitationDraftSave) return current.state;
-      const [target] = findChildren(
-        current.state.doc,
-        (node) => node.type.name === "composer-citation" && node.attrs.citeKey === draft.key,
-      );
-      if (!target) return current.state;
-      const { node, pos } = target;
-      const citation = node.attrs.citation as AssistantCitation;
-      const dismissal = resolveAssistantCitationCommentDismissal({
-        reason: "none",
-        draft: draft.comment,
-        savedComment: citation.comment,
-      });
-      if (dismissal.kind !== "commit") return current.state;
-      const next = withAssistantCitationComment(citation, dismissal.comment);
-      const tr = current.state.tr
-        .setNodeMarkup(pos, undefined, {
-          ...node.attrs,
-          citation: next,
-          source: serializeAssistantCitation(next),
-        })
-        .setMeta("addToHistory", false);
-      const nextState = applyMode === "state" ? current.state.apply(tr) : current.state;
-      if (applyMode === "view") current.view.dispatch(tr);
-      onCitationDraftSave(replaced, serializeEditorDoc(tr.doc).value, key);
-      return applyMode === "view" ? current.state : nextState;
-    },
-  );
-
   // The one place the controlled value reaches the editor. Imperative handlers compare against
   // the committed value, so it is recorded here even before the editor exists.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the controlled value and cursor into the Tiptap document before paint
@@ -2326,22 +2270,12 @@ function ComposerPromptEditorTiptapInner(
     };
 
     isApplyingControlledUpdateRef.current = true;
-    const pendingCitation =
-      !draftChanged && citationRequestRef.current?.value === value
-        ? citationRequestRef.current
-        : null;
     if (draftChanged) {
       const localSetAside = draftSetAsideRef.current;
       draftSetAsideRef.current = null;
-      citationRequestRef.current = null;
       const keepsLocalSetAside =
         !isPersistentDraftKey(previousDraftKey) && draftKey === questionAnswerKey(previousDraftKey);
-      const outgoingState = saveCitationDraft(
-        editor,
-        previousSnapshot.value,
-        previousDraftKey,
-        isPersistentDraftKey(previousDraftKey) || keepsLocalSetAside ? "state" : "none",
-      );
+      const outgoingState = editor.state;
       if (isPersistentDraftKey(previousDraftKey)) {
         saveComposerDraftEditorState(previousDraftKey, outgoingState, editorMode);
       } else if (keepsLocalSetAside) {
@@ -2384,7 +2318,6 @@ function ComposerPromptEditorTiptapInner(
         );
       }
     } else if (previousSnapshot.value !== value) {
-      saveCitationDraft(editor, previousSnapshot.value, draftKey);
       editor.commands.setContent(
         buildDocJson(value, skillLabelFor, { styling: richText, literalText, isKnownModel }),
         {
@@ -2393,35 +2326,12 @@ function ComposerPromptEditorTiptapInner(
       );
     }
     selectMarkdownOffset(editor, value, start, end);
-    const map = serializeEditorDoc(editor.state.doc);
     if (isFocused) scrollTiptapCaretIntoView(editor);
     // A redraw later in this commit drops the editor's scroll offset, so reveal on the next frame.
     else if (initialSelection) {
       window.requestAnimationFrame(() => {
         if (!editor.isDestroyed) revealCaretInEditor(editor);
       });
-    }
-    if (pendingCitation) {
-      citationRequestRef.current = null;
-      const target = map.runs.find(
-        (run) =>
-          run.kind === "token" &&
-          run.nodeName === "composer-citation" &&
-          run.mdStart === pendingCitation.citationStart,
-      );
-      if (target) {
-        const node = editor.state.doc.nodeAt(target.pmPos);
-        const citeKey = (node?.attrs as { citeKey?: string } | undefined)?.citeKey;
-        const citation = (node?.attrs as { citation?: AssistantCitation } | undefined)?.citation;
-        if (citeKey) {
-          setOpenCitation({
-            key: citeKey,
-            sourceAnchor: pendingCitation.sourceAnchor,
-            removeOnCancel: pendingCitation.insertedSpaces,
-            voiceIdentity: resolveCitationVoiceIdentityAtRun(map, target, citation),
-          });
-        }
-      }
     }
     queueMicrotask(() => {
       isApplyingControlledUpdateRef.current = false;
@@ -2440,36 +2350,16 @@ function ComposerPromptEditorTiptapInner(
     value,
   ]);
 
-  // KeepAlive threads stay mounted out of sight; save and close any open citation comment before
-  // another thread takes the viewport so its portal popover does not float over the active thread.
-  const closeCitationForHiddenThread = useEffectEvent((current: TiptapEditor) => {
-    // An over-limit comment cannot be saved, so it stays open rather than lose the user's text.
-    const draft = citationDraftRef.current;
-    if (draft && draft.comment.length > ASSISTANT_CITATION_MAX_COMMENT_LENGTH) return;
-    saveCitationDraft(current, snapshotRef.current.value, appliedDraftKeyRef.current, "view");
-    setOpenCitation(null);
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves and closes an open citation comment when its thread moves to the background
-  useLayoutEffect(() => {
-    if (hiddenThread && editor && !editor.isDestroyed) closeCitationForHiddenThread(editor);
-  }, [editor, hiddenThread]);
-
   const saveOutgoingDraftOnUnmount = useEffectEvent((current: TiptapEditor) => {
     const outgoingKey = appliedDraftKeyRef.current;
-    const outgoingState = saveCitationDraft(
-      current,
-      snapshotRef.current.value,
-      outgoingKey,
-      isPersistentDraftKey(outgoingKey) ? "state" : "none",
-    );
     if (isPersistentDraftKey(outgoingKey)) {
-      saveComposerDraftEditorState(outgoingKey, outgoingState, editorMode);
+      saveComposerDraftEditorState(outgoingKey, current.state, editorMode);
     }
   });
 
-  // Moving between a new-thread draft and a thread remounts the composer, so preserve both an
-  // open citation comment and the outgoing draft's undo history before this editor goes.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves open citation text and undo history for the outgoing draft when the editor unmounts
+  // Moving between a new-thread draft and a thread remounts the composer, so preserve the
+  // outgoing draft's undo history before this editor goes.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- saves undo history for the outgoing draft when the editor unmounts
   useLayoutEffect(
     () => () => {
       if (editor && !editor.isDestroyed) {
@@ -2607,31 +2497,6 @@ function ComposerPromptEditorTiptapInner(
       requestSelectionRange: (value, range) => {
         requestedRangeRef.current = { value, ...range };
       },
-      requestCitationComment: (request) => {
-        citationRequestRef.current = request;
-        if (!editor) return;
-        const map = serializeEditorDoc(editor.state.doc);
-        if (map.value !== request.value) return;
-        const target = map.runs.find(
-          (run) =>
-            run.kind === "token" &&
-            run.nodeName === "composer-citation" &&
-            run.mdStart === request.citationStart,
-        );
-        if (!target) return;
-        const node = editor.state.doc.nodeAt(target.pmPos);
-        const citeKey = (node?.attrs as { citeKey?: string } | undefined)?.citeKey;
-        const citation = (node?.attrs as { citation?: AssistantCitation } | undefined)?.citation;
-        if (citeKey) {
-          citationRequestRef.current = null;
-          setOpenCitation({
-            key: citeKey,
-            sourceAnchor: request.sourceAnchor,
-            removeOnCancel: request.insertedSpaces,
-            voiceIdentity: resolveCitationVoiceIdentityAtRun(map, target, citation),
-          });
-        }
-      },
       readSnapshot,
       isCaretOnVisualEdge: (edge) => {
         const snapshot = readSnapshot();
@@ -2698,46 +2563,44 @@ function ComposerPromptEditorTiptapInner(
   return (
     <RichComposerSkillsContext value={skills}>
       <ComposerContextRecordsContext value={contextRecords}>
-        <ComposerCitationCommentContext value={citationCommentActions}>
-          <div
-            className={cn(
-              "relative grid grid-cols-[minmax(0,1fr)] font-(family-name:--font-composer,var(--font-sans)) text-(length:--font-size-prompt,var(--text-sm)) max-sm:pointer-coarse:text-(length:--font-size-prompt-touch)",
-              containerClassName,
-            )}
-          >
-            <EditorContent
-              editor={editor}
-              className="col-start-1 row-start-1"
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Control" ||
-                  event.key === "Meta" ||
-                  event.key === "Alt" ||
-                  event.key === "Shift"
-                ) {
-                  onPageScrollRelease?.();
-                }
-              }}
-              onKeyUp={(event) => onPageScrollKeyUp?.(event.key)}
-              onBlur={onPageScrollRelease}
-              onPasteCapture={onClipboardPasteCaptureStable}
-              onCopyCapture={(event) => handleCopyCut(event, false)}
-              onCutCapture={(event) => handleCopyCut(event, true)}
-            />
-            {isEmpty && contextRecords.size === 0 && placeholder ? (
-              <div
-                dir="auto"
-                className={cn(
-                  "pointer-events-none relative col-start-1 row-start-1 text-start leading-relaxed wrap-break-word text-placeholder",
-                  placeholderClassName,
-                )}
-              >
-                {placeholder}
-                {placeholderSuffix}
-              </div>
-            ) : null}
-          </div>
-        </ComposerCitationCommentContext>
+        <div
+          className={cn(
+            "relative grid grid-cols-[minmax(0,1fr)] font-(family-name:--font-composer,var(--font-sans)) text-(length:--font-size-prompt,var(--text-sm)) max-sm:pointer-coarse:text-(length:--font-size-prompt-touch)",
+            containerClassName,
+          )}
+        >
+          <EditorContent
+            editor={editor}
+            className="col-start-1 row-start-1"
+            onKeyDown={(event) => {
+              if (
+                event.key === "Control" ||
+                event.key === "Meta" ||
+                event.key === "Alt" ||
+                event.key === "Shift"
+              ) {
+                onPageScrollRelease?.();
+              }
+            }}
+            onKeyUp={(event) => onPageScrollKeyUp?.(event.key)}
+            onBlur={onPageScrollRelease}
+            onPasteCapture={onClipboardPasteCaptureStable}
+            onCopyCapture={(event) => handleCopyCut(event, false)}
+            onCutCapture={(event) => handleCopyCut(event, true)}
+          />
+          {isEmpty && contextRecords.size === 0 && placeholder ? (
+            <div
+              dir="auto"
+              className={cn(
+                "pointer-events-none relative col-start-1 row-start-1 text-start leading-relaxed wrap-break-word text-placeholder",
+                placeholderClassName,
+              )}
+            >
+              {placeholder}
+              {placeholderSuffix}
+            </div>
+          ) : null}
+        </div>
       </ComposerContextRecordsContext>
     </RichComposerSkillsContext>
   );

@@ -1,6 +1,13 @@
 import type { EnvironmentId, ProjectId, PullRequestContextMetadata } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CircleDashedIcon, FilmIcon, ImageIcon, PaperclipIcon, RefreshCwIcon } from "lucide-react";
+import {
+  CircleDashedIcon,
+  FilmIcon,
+  ImageIcon,
+  PaperclipIcon,
+  RefreshCwIcon,
+  XIcon,
+} from "lucide-react";
 import { type ComponentProps, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 
 import { PULL_REQUEST_STATE_PRESENTATION } from "~/components/pullRequest/pullRequestIcons";
@@ -13,6 +20,7 @@ import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
 import { usePullRequestPreviewTarget } from "~/lib/openPullRequestLink";
 import { preloadPullRequestDetailPanel } from "./chat/rightPanelSurfacePreload";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
+import { cn } from "~/lib/utils";
 
 export const PULL_REQUEST_CHIP_KINDS = {
   open: "pr-open",
@@ -85,6 +93,95 @@ export function ContextChipPopover(props: {
         {props.children}
       </PopoverPopup>
     </Popover>
+  );
+}
+
+/** Removes a card from the composer. It shows on hover, and always on touch screens. */
+export function CardRemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
+  const gt = useGT();
+  return (
+    <button
+      type="button"
+      aria-label={gt`Remove ${{ name }}`}
+      className="absolute end-1.5 top-1.5 flex size-5 cursor-pointer items-center justify-center rounded-md border border-border bg-popover text-muted-foreground opacity-0 shadow-xs transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/card:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none [&_svg]:size-3.5"
+      onClick={onClick}
+    >
+      <XIcon aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * Something a message answers, as an inset card with its title and how it starts. Clicking it
+ * shows the rest; the text after it is the reply. `pullRequest` takes the place of the title's
+ * leading pull request number, so the chip for it does not show on its own.
+ */
+export function ContextCardPopover(props: {
+  icon: ReactNode;
+  title: string;
+  text: string;
+  /** The text is lines of code, which keep their indentation. */
+  code?: boolean | undefined;
+  pullRequest?: { readonly label: string; readonly chip: ReactNode } | undefined;
+  copyMarkdown?: string | undefined;
+  accessibleLabel: string;
+  onPreload?: (() => void) | undefined;
+  onRemove?: (() => void) | undefined;
+  children: ReactNode;
+}) {
+  const gt = useGT();
+  const { pullRequest } = props;
+  const title =
+    pullRequest && props.title.startsWith(`${pullRequest.label} `)
+      ? props.title.slice(pullRequest.label.length + 1)
+      : props.title;
+  return (
+    <span
+      data-markdown-copy={props.copyMarkdown}
+      className="group/card relative block rounded-lg bg-black/10 text-start text-sm text-muted-foreground hover:bg-black/14 dark:bg-black/35 dark:hover:bg-black/50"
+    >
+      <Popover>
+        {/* The whole card opens the details; a button can't hold the pull request chip's own button. */}
+        <PopoverTrigger
+          render={<button type="button" />}
+          aria-label={gt`${{ label: props.accessibleLabel }}. Show details`}
+          onPointerEnter={props.onPreload}
+          onFocus={props.onPreload}
+          className="absolute inset-0 cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
+        />
+        <PopoverPopup side="top" width="lg" padding="compact">
+          <PopoverTitle className="sr-only">{props.accessibleLabel}</PopoverTitle>
+          {props.children}
+        </PopoverPopup>
+      </Popover>
+      <span
+        className={cn(
+          "pointer-events-none relative block px-2.5 py-1.5 wrap-break-word",
+          props.onRemove && "pe-8",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-foreground/80 [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-(--context-chip-review-comment)">
+          {pullRequest ? (
+            <span className="pointer-events-auto shrink-0">{pullRequest.chip}</span>
+          ) : (
+            props.icon
+          )}
+          <span className="truncate" dir="auto">
+            {title}
+          </span>
+        </span>
+        <span
+          className={cn(
+            "line-clamp-2",
+            props.code ? "font-mono text-xs whitespace-pre" : "whitespace-pre-line",
+          )}
+          dir="auto"
+        >
+          {props.text}
+        </span>
+      </span>
+      {props.onRemove ? <CardRemoveButton name={props.title} onClick={props.onRemove} /> : null}
+    </span>
   );
 }
 
