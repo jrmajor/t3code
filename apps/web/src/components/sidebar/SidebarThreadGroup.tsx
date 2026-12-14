@@ -1,8 +1,10 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
+  groupDifferences,
   threadGroupPullRequestCount,
   threadGroups,
+  type GroupDifferences,
 } from "@t3tools/client-runtime/state/thread-groups";
 import {
   canSnooze,
@@ -81,6 +83,7 @@ interface Outline {
   /** The Settled page lists only some of the group's loaded settled threads. */
   readonly partial: boolean;
   readonly section: SidebarSection;
+  readonly differences: GroupDifferences;
   readonly active: boolean;
   readonly collapsed: boolean;
   readonly sharedWakeAt: string | null;
@@ -170,6 +173,7 @@ function sidebarOutlines(
           section === "settled" && (settledGroups.get(groupId)?.length ?? 0) > members.length,
         active: activeKey !== null && keys.includes(activeKey),
         collapsed: toggled.has(collapseKey(section, groupId)) !== startsCollapsed(section),
+        differences: groupDifferences(members, (t) => `${t.environmentId}:${t.projectId}`),
         sharedWakeAt:
           section === "snoozed" && members.every((t) => t.snoozedUntil === members[0]!.snoozedUntil)
             ? (members[0]!.snoozedUntil ?? null)
